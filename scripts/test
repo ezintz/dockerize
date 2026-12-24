@@ -9,6 +9,6 @@ hadolint Dockerfile.chainguard
 shellcheck scripts/*
 
 golangci-lint --version
-golangci-lint run --verbose --out-format=github-actions
+golangci-lint run --verbose
 
 gotestsum -- -race -timeout=60s "$@" ./...
