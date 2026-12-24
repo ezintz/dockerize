@@ -15,7 +15,7 @@ dependent services (tcp/http/amqp/file/unix) before starting the wrapped process
 go generate ./...              # installs pinned tool versions into .gobincache (see tools.go)
 scripts/test                   # full CI check: go generate, hadolint, shellcheck, golangci-lint, gotestsum -race ./...
 scripts/cover                  # coverage run, opens HTML report locally (skipped under $CI)
-goreleaser release --snapshot --clean --skip=sign,sbom  # local dry-run of the full release (binaries + both Docker image variants)
+goreleaser release --snapshot --clean --skip=sign  # local dry-run of the full release (binaries, SBOMs, Docker images; needs syft)
 goreleaser check               # validate .goreleaser.yaml
 
 go test ./...                  # run all tests directly
@@ -33,9 +33,10 @@ from prebuilt binaries, not compiled in-container).
 
 Releases (tag pushes matching `v*`) are built by [GoReleaser](https://goreleaser.com)
 (`.goreleaser.yaml`) via `.github/workflows/ci-cd.yml`: cross-compiles the 11 platform/arch
-binaries, publishes them + a SLSA3 provenance attestation + cosign-signed checksums + SBOM to the
-GitHub Release, and builds two container image variants (`Dockerfile` = Alpine default,
-`Dockerfile.chainguard` = hardened Chainguard `static` base, tagged with a `-chainguard` suffix)
+binaries, publishes them + a SLSA3 provenance attestation + cosign-signed checksums + SBOMs to the
+GitHub Release, and builds three container image variants (`Dockerfile` = Alpine default,
+`Dockerfile.chainguard` = hardened Chainguard `static` base, tagged with a `-chainguard` suffix, and
+the same base with a FIPS 140-3 mode binary, tagged with a `-chainguard-fips` suffix)
 pushed to both Docker Hub and GHCR, with SLSA3 image provenance attached to the GHCR copies via
 `slsa-framework/slsa-github-generator`. main-branch pushes only run the `test` job — nothing is
 published outside of tagged releases (GoReleaser's snapshot mode, the only way to build without a

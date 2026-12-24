@@ -98,13 +98,13 @@ wget -O - https://github.com/ezintz/dockerize/releases/download/v0.17.0/dockeriz
 
 ### Verifying releases (SLSA provenance & cosign)
 
-Starting with v0.17.0, every release is built by [GoReleaser](https://goreleaser.com) in
+Starting with v0.18.0, every release is built by [GoReleaser](https://goreleaser.com) in
 GitHub Actions and ships with:
 
 * a single `checksums.txt` covering all binaries (replaces the old per-binary `.sha256` files),
 * a [SLSA level 3](https://slsa.dev) provenance attestation for the release binaries,
 * a cosign keyless signature (Sigstore) over `checksums.txt`,
-* an SBOM, and
+* an SBOM per binary (`*.sbom.json`; releases up to and including v0.18.0 have none), and
 * SLSA3 provenance attached as an OCI attestation on the container images (see below).
 
 Verify a downloaded binary against its checksum and provenance with
@@ -112,9 +112,9 @@ Verify a downloaded binary against its checksum and provenance with
 
 ```sh
 slsa-verifier verify-artifact dockerize-linux-x86_64 \
-  --provenance-path dockerize_0.17.0_checksums.txt.intoto.jsonl \
+  --provenance-path multiple.intoto.jsonl \
   --source-uri github.com/ezintz/dockerize \
-  --source-tag v0.17.0
+  --source-tag v0.18.0
 ```
 
 Or verify the checksum file's cosign signature directly:
@@ -142,8 +142,10 @@ image provenance/attestations:
 
 ```sh
 docker pull ghcr.io/ezintz/dockerize:latest
+# the identity is the SLSA generator's workflow, which signs on behalf of this repository
 cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp 'https://github.com/ezintz/dockerize' \
+  --certificate-identity-regexp '^https://github\.com/slsa-framework/slsa-github-generator/\.github/workflows/generator_container_slsa3\.yml@refs/tags/v[0-9.]+$' \
+  --certificate-github-workflow-repository ezintz/dockerize \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/ezintz/dockerize:latest
 ```
@@ -159,7 +161,8 @@ by digest. It's tagged with a `-chainguard` suffix and published for
 ```sh
 docker pull ghcr.io/ezintz/dockerize:latest-chainguard
 cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp 'https://github.com/ezintz/dockerize' \
+  --certificate-identity-regexp '^https://github\.com/slsa-framework/slsa-github-generator/\.github/workflows/generator_container_slsa3\.yml@refs/tags/v[0-9.]+$' \
+  --certificate-github-workflow-repository ezintz/dockerize \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/ezintz/dockerize:latest-chainguard
 ```
@@ -219,8 +222,7 @@ $ go version -m dockerize
 	build	GOFIPS140=v1.26.0-cd900eea
 ```
 
-To build it yourself instead (e.g. for a non-Chainguard base image, or a pinned module version
-rather than `latest`):
+To build it yourself, use Go 1.27.5 or later:
 
 ```sh
 GOFIPS140=v1.26.0 CGO_ENABLED=0 go build -ldflags "-s -w" -o dockerize .

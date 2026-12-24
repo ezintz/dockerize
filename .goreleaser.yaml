@@ -67,7 +67,8 @@ builds:
       - arm64
 
 archives:
-  - formats: ["binary"]
+  - id: release-binaries
+    formats: ["binary"]
     ids:
       - dockerize
     # Reproduces the previous dockerize-$OS-$ARCH naming from scripts/release.
@@ -92,9 +93,15 @@ archives:
 checksum:
   name_template: "checksums.txt"
 
+# The archives above are plain binaries, which GoReleaser does not count as
+# archives: `artifacts: archive` matches nothing and silently ships no SBOM.
 sboms:
-  - id: archive
-    artifacts: archive
+  - id: binary
+    artifacts: binary
+    ids:
+      - release-binaries
+    documents:
+      - "{{ .ArtifactName }}.sbom.json"
 
 # Keyless cosign signing (Sigstore OIDC, no key material to manage) of the
 # checksums file -- every binary is covered since it's hashed in there.
