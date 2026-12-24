@@ -1,5 +1,6 @@
+# `latest` is the only tag Chainguard publishes for free; the digest is what pins it.
 # hadolint ignore=DL3007
-FROM cgr.dev/chainguard/static:latest
+FROM cgr.dev/chainguard/static:latest@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80
 
 LABEL org.opencontainers.image.source="https://github.com/ezintz/dockerize"
 
