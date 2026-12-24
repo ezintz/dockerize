@@ -23,7 +23,7 @@ in PR comments after your PR has being merged.
   - [Verifying releases (SLSA provenance & cosign)](#verifying-releases-slsa-provenance--cosign)
   - [Docker Base Image](#docker-base-image)
   - [Chainguard hardened image](#chainguard-hardened-image)
-  - [FIPS 140-3 compliant builds](#fips-140-3-compliant-builds)
+  - [FIPS 140-3 mode builds](#fips-140-3-mode-builds)
 - [Usage](#usage)
   - [Command-line Options](#command-line-options)
   - [Waiting for other dependencies](#waiting-for-other-dependencies)
@@ -98,13 +98,13 @@ wget -O - https://github.com/ezintz/dockerize/releases/download/v0.17.0/dockeriz
 
 ### Verifying releases (SLSA provenance & cosign)
 
-Starting with v0.17.0, every release is built by [GoReleaser](https://goreleaser.com) in
+Starting with v0.18.0, every release is built by [GoReleaser](https://goreleaser.com) in
 GitHub Actions and ships with:
 
 * a single `checksums.txt` covering all binaries (replaces the old per-binary `.sha256` files),
 * a [SLSA level 3](https://slsa.dev) provenance attestation for the release binaries,
 * a cosign keyless signature (Sigstore) over `checksums.txt`,
-* an SBOM, and
+* an SBOM per binary (`*.sbom.json`; releases up to and including v0.18.0 have none), and
 * SLSA3 provenance attached as an OCI attestation on the container images (see below).
 
 Verify a downloaded binary against its checksum and provenance with
@@ -112,9 +112,9 @@ Verify a downloaded binary against its checksum and provenance with
 
 ```sh
 slsa-verifier verify-artifact dockerize-linux-x86_64 \
-  --provenance-path dockerize_0.17.0_checksums.txt.intoto.jsonl \
+  --provenance-path multiple.intoto.jsonl \
   --source-uri github.com/ezintz/dockerize \
-  --source-tag v0.17.0
+  --source-tag v0.18.0
 ```
 
 Or verify the checksum file's cosign signature directly:
@@ -142,8 +142,10 @@ image provenance/attestations:
 
 ```sh
 docker pull ghcr.io/ezintz/dockerize:latest
+# the identity is the SLSA generator's workflow, which signs on behalf of this repository
 cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp 'https://github.com/ezintz/dockerize' \
+  --certificate-identity-regexp '^https://github\.com/slsa-framework/slsa-github-generator/\.github/workflows/generator_container_slsa3\.yml@refs/tags/v[0-9.]+$' \
+  --certificate-github-workflow-repository ezintz/dockerize \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/ezintz/dockerize:latest
 ```
@@ -152,14 +154,15 @@ cosign verify-attestation --type slsaprovenance \
 
 A hardened variant is published alongside the Alpine-based default, built on
 [Chainguard](https://www.chainguard.dev/chainguard-images)'s distroless `static` base image
-(`cgr.dev/chainguard/static`): no shell, no package manager, and a near-zero CVE count since
-Chainguard rebuilds it daily. It's tagged with a `-chainguard` suffix and published for
+(`cgr.dev/chainguard/static`): no shell and no package manager. Each release pins the base image
+by digest. It's tagged with a `-chainguard` suffix and published for
 `linux/amd64` and `linux/arm64` (the only platforms Chainguard itself publishes `static` for):
 
 ```sh
 docker pull ghcr.io/ezintz/dockerize:latest-chainguard
 cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp 'https://github.com/ezintz/dockerize' \
+  --certificate-identity-regexp '^https://github\.com/slsa-framework/slsa-github-generator/\.github/workflows/generator_container_slsa3\.yml@refs/tags/v[0-9.]+$' \
+  --certificate-github-workflow-repository ezintz/dockerize \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/ezintz/dockerize:latest-chainguard
 ```
@@ -178,48 +181,52 @@ COPY --from=dockerize /usr/local/bin/dockerize /usr/local/bin/dockerize
 ENTRYPOINT ["/usr/local/bin/dockerize"]
 ```
 
-### FIPS 140-3 compliant builds
+### FIPS 140-3 mode builds
 
-Chainguard's own FIPS-validated image variants (tagged `-fips`) are only offered for specific
-bundled applications with their own crypto stacks (e.g. `adminer-fips`, `adoptium-jdk-fips`) as
-part of Chainguard's paid Enterprise tier -- there's no generic FIPS-validated `static`/
-distroless base image to pull directly.
+Whether a Go program can be used in a FIPS 140-3 setting depends on the cryptographic module it
+was *built* with. The `-chainguard-fips` images contain a `dockerize` binary built with
+`GOFIPS140=v1.26.0`. According to the
+[Go FIPS 140-3 documentation](https://go.dev/doc/security/fips140), this:
 
-What actually determines FIPS 140-3 compliance for a Go binary, though, is which cryptographic
-module it was *built* with, not which base image it runs in. Since Go 1.24, the toolchain has
-native support for this via the `GOFIPS140` build-time variable, which links in a validated Go
-Cryptographic Module instead of the default `crypto/*` implementations. This project builds
-`dockerize` itself with `GOFIPS140=latest` and publishes it on top of the same freely-pullable
-`cgr.dev/chainguard/static` base used above -- no Chainguard subscription required. It's tagged
-with a `-chainguard-fips` suffix, published for `linux/amd64` and `linux/arm64`:
+* links the frozen Go Cryptographic Module v1.26.0, which is covered by
+  [CMVP Certificate #5581](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5581), and
+* enables FIPS 140-3 mode by default, so TLS connections only negotiate FIPS 140-3 approved
+  protocol versions, cipher suites, signature algorithms and key exchange mechanisms.
+
+What this does **not** mean:
+
+* The certificate covers the Go Cryptographic Module. Neither `dockerize` nor these images are
+  FIPS-validated products.
+* The certificate applies to the operating environments listed in the module's security policy.
+  The base image used here, `cgr.dev/chainguard/static`, is not one of them. If you need a listed
+  environment, build the binary yourself (see below) and run it on one.
+* Using a validated module may not, on its own, satisfy your regulatory requirements.
+* **v0.18.0 and its `latest-chainguard-fips` image are different:** they were built with
+  `GOFIPS140=latest`, which enables FIPS 140-3 mode but links the Go toolchain's own copy of the
+  crypto packages instead of a validated module version.
+
+The images use the same freely pullable base as `-chainguard` and are published for `linux/amd64`
+and `linux/arm64`:
 
 ```sh
 docker pull ghcr.io/ezintz/dockerize:latest-chainguard-fips
-cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp 'https://github.com/ezintz/dockerize' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/ezintz/dockerize:latest-chainguard-fips
 ```
 
-You can confirm the FIPS crypto module is compiled in via `go version -m`:
+Check which module version a binary contains with `go version -m`. `GOFIPS140=latest` in the
+output means that no validated version is linked:
 
 ```sh
 $ go version -m dockerize
 ...
-	build	DefaultGODEBUG=...,fips140=on,...
-	build	GOFIPS140=latest
+	build	DefaultGODEBUG=fips140=on
+	build	GOFIPS140=v1.26.0-cd900eea
 ```
 
-To build it yourself instead (e.g. for a non-Chainguard base image, or a pinned module version
-rather than `latest`):
+To build it yourself, use Go 1.27.5 or later:
 
 ```sh
-GOFIPS140=latest CGO_ENABLED=0 go build -ldflags "-s -w" -o dockerize .
+GOFIPS140=v1.26.0 CGO_ENABLED=0 go build -ldflags "-s -w" -o dockerize .
 ```
-
-See the [Go FIPS 140-3 documentation](https://go.dev/doc/security/fips140) for the full list of
-`GOFIPS140` values (`latest`, a pinned module version, `inprocess`, `certified`) and platform
-support caveats.
 
 ## Usage
 

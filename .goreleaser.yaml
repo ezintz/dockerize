@@ -44,8 +44,12 @@ builds:
       - goos: darwin
         goarch: riscv64
 
-  # FIPS 140-3 compliant build using Go's native FIPS crypto module
-  # (GOFIPS140, stable since Go 1.24 -- https://go.dev/doc/security/fips140).
+  # Build that links the frozen Go Cryptographic Module v1.26.0, the version
+  # covered by CMVP certificate #5581, and runs in FIPS 140-3 mode by default
+  # (https://go.dev/doc/security/fips140). Neither alias is suitable here:
+  # GOFIPS140=latest links the toolchain's own, unvalidated copy of the crypto
+  # packages, and GOFIPS140=certified changes meaning between Go releases.
+  # Changing the version makes the certificate number in README.md wrong.
   # Scoped to linux/amd64+arm64 to match the Chainguard base image platforms
   # this feeds into via the dockerize-chainguard-fips docker image below.
   - id: dockerize-fips
@@ -53,7 +57,7 @@ builds:
     binary: dockerize
     env:
       - CGO_ENABLED=0
-      - GOFIPS140=latest
+      - GOFIPS140=v1.26.0
     ldflags:
       - -s -w -X 'main.ver={{ .Version }}'
     goos:
@@ -63,7 +67,8 @@ builds:
       - arm64
 
 archives:
-  - formats: ["binary"]
+  - id: release-binaries
+    formats: ["binary"]
     ids:
       - dockerize
     # Reproduces the previous dockerize-$OS-$ARCH naming from scripts/release.
@@ -88,9 +93,15 @@ archives:
 checksum:
   name_template: "checksums.txt"
 
+# The archives above are plain binaries, which GoReleaser does not count as
+# archives: `artifacts: archive` matches nothing and silently ships no SBOM.
 sboms:
-  - id: archive
-    artifacts: archive
+  - id: binary
+    artifacts: binary
+    ids:
+      - release-binaries
+    documents:
+      - "{{ .ArtifactName }}.sbom.json"
 
 # Keyless cosign signing (Sigstore OIDC, no key material to manage) of the
 # checksums file -- every binary is covered since it's hashed in there.
@@ -164,9 +175,8 @@ dockers_v2:
       "org.opencontainers.image.version": "{{ .Version }}"
       "org.opencontainers.image.source": "{{ .GitURL }}"
 
-  # Same Chainguard static base, but the binary is built with Go's native
-  # FIPS 140-3 crypto module (GOFIPS140=latest, see the dockerize-fips build
-  # above). This does not require any Chainguard Enterprise/FIPS entitlement
+  # Same Chainguard static base, but with the binary from the dockerize-fips
+  # build above. This does not require any Chainguard Enterprise/FIPS entitlement
   # -- the base image is the same freely-pullable cgr.dev/chainguard/static.
   - id: dockerize-chainguard-fips
     ids:
@@ -182,7 +192,7 @@ dockers_v2:
       - linux/amd64
       - linux/arm64
     annotations:
-      "org.opencontainers.image.description": "Utility to simplify running applications in docker containers (Chainguard static base, FIPS 140-3 Go crypto module)."
+      "org.opencontainers.image.description": "Utility to simplify running applications in docker containers (Chainguard static base, Go Cryptographic Module v1.26.0 in FIPS 140-3 mode)."
       "org.opencontainers.image.created": "{{ .Date }}"
       "org.opencontainers.image.name": "{{ .ProjectName }}"
       "org.opencontainers.image.revision": "{{ .FullCommit }}"

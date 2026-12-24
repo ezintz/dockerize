@@ -79,7 +79,7 @@ func waitForURLs(cfg waitConfig, urls []*url.URL) error {
 
 func waitForPath(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- *url.URL) {
 	for {
-		_, err := os.Stat(u.Path)
+		_, err := os.Stat(u.Path) //nolint:gosec // The path comes from the user's own -wait flag.
 		if err == nil {
 			break
 		}

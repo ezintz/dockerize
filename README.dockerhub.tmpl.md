@@ -15,8 +15,8 @@
 Utility to simplify running applications in docker containers: renders config file templates
 from environment variables, tails log files to stdout/stderr, and waits for dependent services
 (TCP/HTTP/AMQP/file/unix) before starting your app's entrypoint. Also ships a hardened
-[Chainguard](https://www.chainguard.dev/chainguard-images)-based image, including a FIPS 140-3
-compliant crypto build (`-chainguard-fips`).
+[Chainguard](https://www.chainguard.dev/chainguard-images)-based image, including a build that
+runs in Go's FIPS 140-3 mode (`-chainguard-fips`).
 
 📖 **Full documentation for this version (`__TAG__`):**
 https://github.com/ezintz/dockerize/blob/__TAG__/README.md
@@ -34,8 +34,8 @@ ENTRYPOINT dockerize ...
 | Tag suffix          | Base                        | Notes                                              |
 |----------------------|------------------------------|-----------------------------------------------------|
 | *(none)*             | Alpine                       | default; has a shell and package manager            |
-| `-chainguard`        | `cgr.dev/chainguard/static`  | hardened, no shell, near-zero CVEs, `linux/amd64` + `linux/arm64` only |
-| `-chainguard-fips`   | `cgr.dev/chainguard/static`  | same base, built with `GOFIPS140=latest` for FIPS 140-3 crypto |
+| `-chainguard`        | `cgr.dev/chainguard/static`  | hardened, no shell, `linux/amd64` + `linux/arm64` only |
+| `-chainguard-fips`   | `cgr.dev/chainguard/static`  | same base; links Go Cryptographic Module v1.26.0 ([CMVP #5581](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5581)) in FIPS 140-3 mode. The image itself is not FIPS-validated: [details](https://github.com/ezintz/dockerize/blob/__TAG__/README.md#fips-140-3-mode-builds) |
 
 ## Core concepts
 
@@ -56,8 +56,8 @@ provenance/SLSA attestations) and built from the [GitHub repo](https://github.co
 -->
 
 - **[v0.18.0](https://github.com/ezintz/dockerize/blob/v0.18.0/README.md)** -- added the
-  Chainguard hardened image and the FIPS 140-3 compliant `-chainguard-fips` build
-- **[v0.17.0](https://github.com/ezintz/dockerize/blob/v0.17.0/README.md)** -- migrated releases
-  to GoReleaser: SLSA3 provenance, cosign-signed checksums, SBOM
+  Chainguard hardened image and the `-chainguard-fips` build. In this version that build runs in
+  FIPS 140-3 mode but does not link a validated module version. Also migrated releases to
+  GoReleaser: SLSA3 provenance, cosign-signed checksums
 
 Full history: [GitHub Releases](https://github.com/ezintz/dockerize/releases)

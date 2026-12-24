@@ -5,17 +5,20 @@ on:
     branches: main
     types: [ opened, edited, synchronize, reopened ]
 
+permissions: {}
+
 jobs:
 
   lint-PR-name:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v3
-
-      - name: Install Dependencies
-        run: npm install @commitlint/config-conventional
-
-      - uses: JulienKode/pull-request-name-linter-action@v0.5.0
-        with:
-          configuration-path: '.github/commitlint.config.js'
+      - name: Check that the title is a conventional commit
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+          if [[ ! "$TITLE" =~ ^($types)(\([^\)]+\))?!?:\ .+ ]]; then
+            echo "::error::PR title must look like 'type(scope): subject', with type one of: ${types//|/, }"
+            exit 1
+          fi

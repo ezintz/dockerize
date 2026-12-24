@@ -7,7 +7,7 @@
 
 package main
 
-//go:generate GOINSTALL github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
+//go:generate GOINSTALL github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 //go:generate GOINSTALL github.com/mattn/goveralls@v0.0.11
 //go:generate GOINSTALL gotest.tools/gotestsum@v1.8.1
 //go:generate INSTALL-HADOLINT 2.10.0
