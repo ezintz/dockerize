@@ -41,8 +41,8 @@ github.com/powerman/gotest v0.4.1 h1:gkh6YX4CefkJuHx9wIR0nyRrvTRAXL2qUiyzl1QbtBw
 github.com/powerman/gotest v0.4.1/go.mod h1:OOziVsMIv7/oG77IwmbgJMdSolCPnRVzIinrnqNJpGk=
 github.com/powerman/tail v0.2.7 h1:w5vibtuPnZUcv7V1nQEuzRPdHpC+B4ONIbn5MKyezJw=
 github.com/powerman/tail v0.2.7/go.mod h1:pL29vSspYVLxaGXFAaw6RBuM7lHroUtgiZDLo05fXPc=
-github.com/rabbitmq/amqp091-go v1.13.0 h1:L8NA1WtF76C6KA3LAoufjfLgbist/If1UQYcsOjtxXA=
-github.com/rabbitmq/amqp091-go v1.13.0/go.mod h1:Hy4jKW5kQART1u+JkDTF9YYOQUHXqMuhrgxOEeS7G4o=
+github.com/rabbitmq/amqp091-go v1.14.0 h1:RSaT7aOKt/OrkVUyswPDW29lnRz9psuGmfZFBmLqLek=
+github.com/rabbitmq/amqp091-go v1.14.0/go.mod h1:Hy4jKW5kQART1u+JkDTF9YYOQUHXqMuhrgxOEeS7G4o=
 github.com/rogpeppe/go-internal v1.9.0 h1:73kH8U+JUqXU8lRuOHeVHaa/SZPifC7BkcraZVejAe8=
 github.com/rogpeppe/go-internal v1.9.0/go.mod h1:WtVeX8xhTBvf0smdhujwtBcq4Qrzq/fJaraNFVN+nFs=
 github.com/shopspring/decimal v1.4.0 h1:bxl37RwXBklmTi0C79JfXCEBD1cqqHt0bbgBAGFp81k=
