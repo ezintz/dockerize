@@ -83,3 +83,8 @@ template function wiring.
   (required by `.github/CONTRIBUTING.md`).
 - Linting is strict (`.golangci.yml` enables most golangci-lint linters); existing `//nolint`
   comments always include a reason — follow that pattern rather than blanket-disabling a linter.
+- GitHub Actions are pinned to commit SHAs with the version in a trailing comment. The exception is
+  `slsa-framework/slsa-github-generator`: slsa-verifier rejects provenance from a builder that is
+  not referenced as `@vX.Y.Z`.
+- The table of contents in both README files is generated: run `npx doctoc README.md
+  README.dockerhub.tmpl.md` after changing a heading.

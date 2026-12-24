@@ -16,14 +16,16 @@ jobs:
     runs-on: 'ubuntu-latest'
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
           cache-dependency-path: go.sum
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/bin
@@ -32,7 +34,7 @@ jobs:
             ~/.cache/go-build
             ~/.cache/golangci-lint
             .gobincache
-          key: v3-test-${{ runner.os }}-${{ hashFiles('go.mod') }}
+          key: v3-test-${{ runner.os }}-${{ hashFiles('go.mod', 'tools.go') }}
           restore-keys: |
             v3-test-${{ runner.os }}-
 
@@ -63,7 +65,9 @@ jobs:
     runs-on: 'ubuntu-latest'
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Render Docker Hub description
         env:
@@ -75,7 +79,7 @@ jobs:
           sed -e "s/__TAG__/$TAG/g" -e "s/__DOCKER_TAG__/$DOCKER_TAG/g" \
             README.dockerhub.tmpl.md > /tmp/dockerhub-readme.md
 
-      - uses: peter-evans/dockerhub-description@v4
+      - uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
@@ -105,19 +109,19 @@ jobs:
       id-token: write # to sign with cosign (keyless/OIDC)
       packages: write # to push to GHCR
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.sum
+          # A cache written by another run could smuggle altered build output
+          # into the published binaries.
+          cache: false
 
-      - uses: docker/setup-buildx-action@v3
-        with:
-          install: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # DOCKERHUB_USERNAME is a plain (non-secret) repository variable, not a
       # GitHub secret: it's already public (same value hardcoded in the
@@ -133,14 +137,18 @@ jobs:
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - uses: anchore/sbom-action/download-syft@v0.15.0
-      - uses: sigstore/cosign-installer@v3
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      # cosign v3 dropped the --output-certificate/--output-signature flags that
+      # .goreleaser.yaml uses to produce the published checksums.txt.pem/.sig.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.6
 
       - name: Run GoReleaser
         id: goreleaser
-        uses: goreleaser/goreleaser-action@v6
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: '~> v2'
+          version: v2.20.7
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -202,6 +210,8 @@ jobs:
           echo "name=$(echo "$image_and_digest" | cut -d'@' -f1 | cut -d':' -f1)" >> "$GITHUB_OUTPUT"
           echo "digest=$(echo "$image_and_digest" | cut -d'@' -f2)" >> "$GITHUB_OUTPUT"
 
+  # slsa-verifier only accepts provenance from a builder referenced as @vX.Y.Z,
+  # so slsa-github-generator must not be pinned to a commit SHA.
   binary-provenance:
     needs: goreleaser
     permissions:
