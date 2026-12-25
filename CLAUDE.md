@@ -12,10 +12,13 @@ dependent services (tcp/http/amqp/mysql/file/unix) before starting the wrapped p
 ## Commands
 
 ```sh
-mise install                   # installs the linters and formatters pinned in mise.lock
+mise trust && mise install     # once per checkout: tools pinned in mise.lock
+mise run                       # format, test and lint; the everyday check
 mise run ci                    # full CI check: formatting drift, tests with -race, all linters
+mise run test                  # tests only, via gotestsum with -race
 mise run fmt                   # format Go, YAML, TOML and Markdown files
-mise run lint                  # actionlint, hadolint, prettier, taplo, yamlfmt, golangci-lint
+mise run lint                  # actionlint, hadolint, prettier, taplo, yamlfmt, golangci-lint, Windows test compile
+mise run fix                   # apply go fix and golangci-lint automatic fixes
 goreleaser release --snapshot --clean --skip=sign  # local dry-run of the full release (binaries, SBOMs, Docker images; needs syft and QEMU)
 goreleaser check               # validate .goreleaser.yaml
 
@@ -24,14 +27,22 @@ go test -run TestName ./...    # run a single test
 go build .                     # build the dockerize binary
 ```
 
+`mise run ci` formats first and then requires `git status` to be empty, so it fails on any
+uncommitted or untracked file. Commit before running it, or use plain `mise run`.
+
+`TestWaitMySQL` is skipped unless `DOCKERIZE_TEST_MYSQL` holds the URL of a running server
+(`mysql://...`). `GO_TEST_TIME_FACTOR` stretches test timings on a slow or emulated machine.
+
+Pull request titles must be Conventional Commits (`type(scope): subject`); CI checks this.
+
 This is a fork of `powerman/dockerize`, whose `main` is merged in from time to time. Keep fork-only
 changes small and out of files upstream owns where possible. Upstream's own release automation
 (a release pull request created by `release.yml`) is deliberately absent: it needs secrets only
 upstream has. `cliff.toml` and `CHANGELOG.md` belong to it and are kept as upstream ships them.
 
-Go version is pinned in `go.mod` (single source of truth — CI's `setup-go` reads `go-version-file:
-go.mod`, and there's no separate Docker build stage to keep in sync since release images are built
-from prebuilt binaries, not compiled in-container).
+The Go version is pinned twice, so bump both: `go.mod` (releases, govulncheck, and the native and
+QEMU test jobs) and `mise.lock` (the `mise run ci` job). Release images copy prebuilt binaries, so no
+Dockerfile holds a Go version.
 
 Releases (tag pushes matching `v*`) are built by [GoReleaser](https://goreleaser.com)
 (`.goreleaser.yaml`) via `.github/workflows/ci-cd.yml`: cross-compiles the 13 platform/arch
@@ -41,8 +52,11 @@ GitHub Release, and builds three container image variants (`Dockerfile` = Alpine
 the same base with a FIPS 140-3 mode binary, tagged with a `-chainguard-fips` suffix)
 pushed to both Docker Hub and GHCR, with SLSA3 image provenance attached to the GHCR copies via
 `slsa-framework/slsa-github-generator`. `test.yml` runs on pull requests and main, and
-`ci-cd.yml` calls it before a release. `grype.yml` scans the three images, freshly built on pull
-requests and main and as published every day, and does not gate releases. The binary has no version set at link time: `-version` prints
+`ci-cd.yml` calls it before a release. Besides `mise run ci` it tests Linux arm64, Windows
+amd64/arm64 and, under QEMU, arm/v7, ppc64le, s390x and riscv64. There is no macOS runner, so Darwin
+is only cross-compiled in CI. `grype.yml` scans the three images, freshly built on pull
+requests and main and as published every day, and does not gate releases. Its matrix mirrors
+`dockers_v2` in `.goreleaser.yaml`, and it pins the same GoReleaser version as `ci-cd.yml`. The binary has no version set at link time: `-version` prints
 the git tag that Go stamps into the build, so the release checkout must be clean and have its tags.
 The path of `ci-cd.yml` is part of the cosign certificate identity of every release, so renaming it
 breaks verification for users who pin that identity. Nothing is published outside of tagged
@@ -79,7 +93,7 @@ Everything lives in flat files at the repo root, one concern per file:
 
 Tests: `main_test.go` (flag/pipeline behavior) and `init_test.go` use `github.com/powerman/check`
 and `github.com/powerman/gotest`; fixtures for template/env-injection scenarios live in `testdata/`
-and `examples/`.
+(`examples/` is user-facing sample material that no test reads). CLI tests run `main` in a subprocess via `testexec.Func`.
 
 **Backward-compat note:** this fork's template functions (from Sprig) intentionally diverge from
 upstream `jwilder/dockerize` — `default`, `contains`, `split`, `replace` behave differently and
@@ -92,6 +106,9 @@ template function wiring.
   the `switch` in `main()` (pattern: one `case` per invalid combination, reporting via
   `fatalFlagValue`), and document it in the README's Command-line Options / Usage sections
   (required by `.github/CONTRIBUTING.md`).
+- New `-wait` scheme: add the constant, validation `switch` case, `-wait` flag help and error
+  message in `main.go`; the dispatch in `wait.go`; the expected strings in `main_test.go`; and the
+  README.
 - Linting is strict (`.golangci.yml` enables most golangci-lint linters); existing `//nolint`
   comments always include a reason — follow that pattern rather than blanket-disabling a linter.
 - GitHub Actions are pinned to commit SHAs with the version in a trailing comment. The exception is
