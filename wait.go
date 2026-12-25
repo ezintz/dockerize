@@ -11,12 +11,13 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
+	urlpkg "net/url"
 	"os"
 	"strings"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
+	"github.com/powerman/fileuri"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -36,18 +37,22 @@ type waitConfig struct {
 	delay         time.Duration
 }
 
-func waitForURLs(cfg waitConfig, urls []*url.URL) error {
+func waitForURLs(cfg waitConfig, urls []*urlpkg.URL) error {
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.timeout)
 	defer cancel()
 
-	waiting := make(map[*url.URL]bool, len(urls))
-	readyc := make(chan *url.URL, len(urls))
+	waiting := make(map[*urlpkg.URL]bool, len(urls))
+	readyc := make(chan *urlpkg.URL, len(urls))
 	for _, u := range urls {
 		if !waiting[u] { // skip possible duplicates
 			waiting[u] = true
 			switch u.Scheme {
 			case schemeFile:
-				go waitForPath(ctx, cfg, u, readyc)
+				path, err := fileuri.ToFilePath(u)
+				if err != nil {
+					return err
+				}
+				go waitForPath(ctx, cfg, u, path, readyc)
 			case schemeTCP, schemeTCP4, schemeTCP6, schemeUnix:
 				go waitForSocket(ctx, cfg, u, readyc)
 			case schemeHTTP, schemeHTTPS:
@@ -77,9 +82,9 @@ func waitForURLs(cfg waitConfig, urls []*url.URL) error {
 	return nil
 }
 
-func waitForPath(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- *url.URL) {
+func waitForPath(ctx context.Context, cfg waitConfig, u *urlpkg.URL, path string, readyc chan<- *urlpkg.URL) {
 	for {
-		_, err := os.Stat(u.Path) //nolint:gosec // The path comes from the user's own -wait flag.
+		_, err := os.Stat(path)
 		if err == nil {
 			break
 		}
@@ -94,12 +99,12 @@ func waitForPath(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- 
 	readyc <- u
 }
 
-func waitForSocket(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- *url.URL) {
+func waitForSocket(ctx context.Context, cfg waitConfig, u *urlpkg.URL, readyc chan<- *urlpkg.URL) {
 	addr := u.Host
 	if u.Scheme == schemeUnix {
 		addr = u.Path
 	}
-	dialer := &net.Dialer{} //nolint:exhaustruct // Only overriding non-default fields.
+	dialer := &net.Dialer{}
 
 	for {
 		conn, err := dialer.DialContext(ctx, u.Scheme, addr)
@@ -118,7 +123,7 @@ func waitForSocket(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<
 	readyc <- u
 }
 
-func waitForHTTP(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- *url.URL) { //nolint:interfacer // False positive.
+func waitForHTTP(ctx context.Context, cfg waitConfig, u *urlpkg.URL, readyc chan<- *urlpkg.URL) {
 	waitStatusCode := make(map[int]bool)
 	if len(cfg.statusCodes) == 0 {
 		for statusCode := http.StatusOK; statusCode < http.StatusMultipleChoices; statusCode++ {
@@ -130,10 +135,10 @@ func waitForHTTP(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- 
 		}
 	}
 
-	client := &http.Client{ //nolint:exhaustruct // Only overriding non-default fields.
-		Transport: &http.Transport{ //nolint:exhaustruct // Only overriding non-default fields.
+	client := &http.Client{
+		Transport: &http.Transport{
 			Proxy: http.ProxyFromEnvironment,
-			TLSClientConfig: &tls.Config{ //nolint:exhaustruct // Only overriding non-default fields.
+			TLSClientConfig: &tls.Config{
 				InsecureSkipVerify: cfg.skipTLSVerify, //nolint:gosec // TLS InsecureSkipVerify may be true.
 				RootCAs:            cfg.ca,
 			},
@@ -152,7 +157,7 @@ func waitForHTTP(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- 
 			for _, h := range cfg.headers {
 				req.Header.Add(h.name, h.value)
 			}
-			resp, err = client.Do(req)
+			resp, err = client.Do(req.WithContext(ctx))
 		}
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
@@ -173,39 +178,9 @@ func waitForHTTP(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- 
 	readyc <- u
 }
 
-func waitForMySQL(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- *url.URL) {
-	dsn := mysqlDSN(u)
-	for {
-		db, err := sql.Open("mysql", dsn)
-		if err == nil {
-			err = db.PingContext(ctx)
-			_ = db.Close()
-		}
-		if err == nil {
-			break
-		}
-
-		log.Printf("Waiting for %s: %s.", u.Redacted(), err)
-		select {
-		case <-time.After(cfg.delay):
-		case <-ctx.Done():
-			return
-		}
-	}
-
-	readyc <- u
-}
-
-func mysqlDSN(u *url.URL) string {
-	dsn := &url.URL{} //nolint:exhaustruct // Only overriding non-default fields.
-	*dsn = *u
-	dsn.Host = "tcp(" + dsn.Host + ")"
-	return strings.TrimPrefix(dsn.String(), "mysql://")
-}
-
-func waitForAMQP(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- *url.URL) { //nolint:interfacer // False positive.
-	amqpCfg := amqp.Config{ //nolint:exhaustruct // Only overriding non-default fields.
-		TLSClientConfig: &tls.Config{ //nolint:exhaustruct // Only overriding non-default fields.
+func waitForAMQP(ctx context.Context, cfg waitConfig, u *urlpkg.URL, readyc chan<- *urlpkg.URL) {
+	amqpCfg := amqp.Config{
+		TLSClientConfig: &tls.Config{
 			InsecureSkipVerify: cfg.skipTLSVerify, //nolint:gosec // TLS InsecureSkipVerify may be true.
 			RootCAs:            cfg.ca,
 		},
@@ -233,4 +208,34 @@ func waitForAMQP(ctx context.Context, cfg waitConfig, u *url.URL, readyc chan<- 
 	}
 
 	readyc <- u
+}
+
+func waitForMySQL(ctx context.Context, cfg waitConfig, u *urlpkg.URL, readyc chan<- *urlpkg.URL) {
+	dsn := mysqlDSN(u)
+	for {
+		db, err := sql.Open("mysql", dsn)
+		if err == nil {
+			err = db.PingContext(ctx)
+			_ = db.Close()
+		}
+		if err == nil {
+			break
+		}
+
+		log.Printf("Waiting for %s: %s.", u.Redacted(), err)
+		select {
+		case <-time.After(cfg.delay):
+		case <-ctx.Done():
+			return
+		}
+	}
+
+	readyc <- u
+}
+
+func mysqlDSN(u *urlpkg.URL) string {
+	dsn := &urlpkg.URL{}
+	*dsn = *u
+	dsn.Host = "tcp(" + dsn.Host + ")"
+	return strings.TrimPrefix(dsn.String(), "mysql://")
 }

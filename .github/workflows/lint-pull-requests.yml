@@ -3,7 +3,7 @@ name: Lint pull requests
 on:
   pull_request:
     branches: main
-    types: [ opened, edited, synchronize, reopened ]
+    types: [opened, edited, synchronize, reopened]
 
 permissions: {}
 

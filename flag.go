@@ -4,7 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"net/url"
+	urlpkg "net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -17,21 +17,21 @@ var (
 	errLeftRightRequired    = errors.New("must be a left:right")
 )
 
-type stringsFlag []string //nolint:recvcheck // flag.Value pattern: pointer Set, value String.
+type stringsFlag []string
 
 func (f *stringsFlag) Set(value string) error {
 	*f = append(*f, value)
 	return nil
 }
 
-func (f stringsFlag) String() string {
-	return strings.Join(f, ",")
+func (f *stringsFlag) String() string {
+	return strings.Join(*f, ",")
 }
 
-type urlsFlag []*url.URL //nolint:recvcheck // flag.Value pattern: pointer Set, value String.
+type urlsFlag []*urlpkg.URL
 
 func (f *urlsFlag) Set(value string) error {
-	u, err := url.Parse(value)
+	u, err := urlpkg.Parse(value)
 	if err != nil {
 		return err
 	}
@@ -39,10 +39,10 @@ func (f *urlsFlag) Set(value string) error {
 	return nil
 }
 
-func (f urlsFlag) String() string {
-	urls := make([]string, len(f))
-	for i := range f {
-		urls[i] = f[i].String()
+func (f *urlsFlag) String() string {
+	urls := make([]string, len(*f))
+	for i := range *f {
+		urls[i] = (*f)[i].String()
 	}
 	return strings.Join(urls, " ")
 }
@@ -52,7 +52,7 @@ type httpHeader struct {
 	value string
 }
 
-type httpHeadersFlag []httpHeader //nolint:recvcheck // flag.Value pattern: pointer Set, value String.
+type httpHeadersFlag []httpHeader
 
 func (f *httpHeadersFlag) Set(value string) error {
 	buf, err := os.ReadFile(value) //nolint:gosec // File inclusion via variable.
@@ -78,15 +78,15 @@ func (f *httpHeadersFlag) Set(value string) error {
 	return nil
 }
 
-func (f httpHeadersFlag) String() string {
-	hs := make([]string, len(f))
-	for i := range f {
-		hs[i] = f[i].name + ":" + f[i].value
+func (f *httpHeadersFlag) String() string {
+	hs := make([]string, len(*f))
+	for i := range *f {
+		hs[i] = (*f)[i].name + ":" + (*f)[i].value
 	}
 	return strings.Join(hs, ", ")
 }
 
-type statusCodesFlag []int //nolint:recvcheck // flag.Value pattern: pointer Set, value String.
+type statusCodesFlag []int
 
 func (f *statusCodesFlag) Set(value string) error {
 	i, err := strconv.Atoi(value)
@@ -100,15 +100,15 @@ func (f *statusCodesFlag) Set(value string) error {
 	return nil
 }
 
-func (f statusCodesFlag) String() string {
-	ns := make([]string, len(f))
-	for i := range f {
-		ns[i] = strconv.Itoa(f[i])
+func (f *statusCodesFlag) String() string {
+	ns := make([]string, len(*f))
+	for i := range *f {
+		ns[i] = strconv.Itoa((*f)[i])
 	}
 	return strings.Join(ns, ", ")
 }
 
-type delimsFlag [2]string //nolint:recvcheck // flag.Value pattern: pointer Set, value String.
+type delimsFlag [2]string
 
 func (f *delimsFlag) Set(value string) error {
 	delims := strings.Split(value, ":")
@@ -120,13 +120,13 @@ func (f *delimsFlag) Set(value string) error {
 	return nil
 }
 
-func (f delimsFlag) String() string {
+func (f *delimsFlag) String() string {
 	return f[0] + ":" + f[1]
 }
 
-// fatalFlagValue report invalid flag values in same way as flag.Parse().
-func fatalFlagValue(msg, name string, val interface{}) {
-	fmt.Fprintf(os.Stderr, "invalid value %q for flag -%s: %s\n", val, name, msg)
+// fatalFlagValue report invalid flag values in same way as [flag.Parse].
+func fatalFlagValue(msg, name string, val any) {
+	fmt.Fprintf(os.Stderr, "invalid value %v for flag -%s: %s\n", val, name, msg)
 	flag.Usage()
 	os.Exit(exitCodeUsage) //nolint:revive // By design.
 }

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
+	urlpkg "net/url"
 	"os"
 
 	ini "gopkg.in/ini.v1"
@@ -34,7 +34,7 @@ func loadINISection(cfg iniConfig) (map[string]string, error) {
 	}
 
 	var data []byte
-	u, err := url.Parse(cfg.source)
+	u, err := urlpkg.Parse(cfg.source)
 	if err == nil && u.IsAbs() {
 		data, err = fetchINI(cfg)
 	} else {
@@ -51,11 +51,11 @@ func loadINISection(cfg iniConfig) (map[string]string, error) {
 	return file.Section(cfg.section).KeysHash(), nil
 }
 
-func fetchINI(cfg iniConfig) (data []byte, err error) { //nolint:nonamedreturns // Named for godoc clarity.
-	client := &http.Client{ //nolint:exhaustruct // Only overriding non-default fields.
-		Transport: &http.Transport{ //nolint:exhaustruct // Only overriding non-default fields.
+func fetchINI(cfg iniConfig) (data []byte, err error) {
+	client := &http.Client{
+		Transport: &http.Transport{
 			Proxy: http.ProxyFromEnvironment,
-			TLSClientConfig: &tls.Config{ //nolint:exhaustruct // Only overriding non-default fields.
+			TLSClientConfig: &tls.Config{
 				InsecureSkipVerify: cfg.skipTLSVerify, //nolint:gosec // TLS InsecureSkipVerify may be true.
 				RootCAs:            cfg.ca,
 			},
@@ -73,7 +73,7 @@ func fetchINI(cfg iniConfig) (data []byte, err error) { //nolint:nonamedreturns 
 		req.Header.Add(h.name, h.value)
 	}
 
-	resp, err := client.Do(req) //nolint:bodyclose // Closed below via warnIfFail(resp.Body.Close), which bodyclose doesn't recognize.
+	resp, err := client.Do(req) //nolint:bodyclose // False positive.
 	if err != nil {
 		return nil, err
 	}

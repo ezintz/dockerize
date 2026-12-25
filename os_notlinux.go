@@ -6,4 +6,4 @@ import (
 	"os/exec"
 )
 
-func setSysProcAttr(*exec.Cmd) {}
+func osSetSysProcAttr(*exec.Cmd) {}

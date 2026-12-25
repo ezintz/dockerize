@@ -1,29 +1,33 @@
 # dockerize
 
-[![Release](https://img.shields.io/github/v/release/ezintz/dockerize.svg)](https://github.com/ezintz/dockerize/releases/latest)
-[![Docker Pulls](https://img.shields.io/docker/pulls/ezintz/dockerize.svg)](https://hub.docker.com/r/ezintz/dockerize/tags)
-[![CI/CD](https://github.com/ezintz/dockerize/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/ezintz/dockerize/actions/workflows/ci-cd.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/ezintz/dockerize)](https://goreportcard.com/report/github.com/ezintz/dockerize)
-[![Coverage Status](https://coveralls.io/repos/github/ezintz/dockerize/badge.svg?branch=master)](https://coveralls.io/github/ezintz/dockerize?branch=master)
+[![License MIT](https://img.shields.io/badge/license-MIT-royalblue.svg)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/ezintz/dockerize?color=blue)](https://go.dev/)
+[![Test](https://img.shields.io/github/actions/workflow/status/ezintz/dockerize/test.yml?label=test)](https://github.com/ezintz/dockerize/actions/workflows/test.yml)
+[![Release](https://img.shields.io/github/v/release/ezintz/dockerize?color=blue)](https://github.com/ezintz/dockerize/releases/latest)
+[![Docker Pulls](https://img.shields.io/docker/pulls/ezintz/dockerize?color=blue&logo=docker&logoColor=white)](https://hub.docker.com/r/ezintz/dockerize/tags)
 
 Utility to simplify running applications in docker containers.
 
-**About this fork:** This fork is supposed to become a community-maintained replacement for
-[not maintained](https://github.com/ezintz/dockerize/issues/19)
-[original repo](https://github.com/jwilder/dockerize). Everyone who has
-contributed to the project may become a collaborator - just ask for it
-in PR comments after your PR has being merged.
+**About this fork:**
+This is a fork of [powerman/dockerize](https://github.com/powerman/dockerize),
+the community-maintained replacement for the
+[original repo](https://github.com/jwilder/dockerize).
+It follows powerman/dockerize and adds signed releases with SLSA provenance and SBOMs,
+[Chainguard-based images](#chainguard-hardened-image),
+[FIPS 140-3 mode builds](#fips-140-3-mode-builds)
+and redaction of passwords in the URLs logged by `-wait`.
+Release numbers are independent of powerman/dockerize;
+[CHANGELOG.md](CHANGELOG.md) lists the changes and versions of powerman/dockerize.
 
-<!-- START doctoc generated TOC please keep comment here to allow auto update -->
-<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
-**Table of Contents**
+## Table of Contents
 
 - [Overview](#overview)
 - [Installation](#installation)
   - [Verifying releases (SLSA provenance & cosign)](#verifying-releases-slsa-provenance--cosign)
-  - [Docker Base Image](#docker-base-image)
+  - [Docker Installation](#docker-installation)
   - [Chainguard hardened image](#chainguard-hardened-image)
   - [FIPS 140-3 mode builds](#fips-140-3-mode-builds)
+  - [Go Install](#go-install)
 - [Usage](#usage)
   - [Command-line Options](#command-line-options)
   - [Waiting for other dependencies](#waiting-for-other-dependencies)
@@ -32,37 +36,64 @@ in PR comments after your PR has being merged.
   - [Use custom CA for SSL cert verification for https/amqps connections](#use-custom-ca-for-ssl-cert-verification-for-httpsamqps-connections)
   - [Skip SSL cert verification for https/amqps connections](#skip-ssl-cert-verification-for-httpsamqps-connections)
   - [Injecting env vars from INI file](#injecting-env-vars-from-ini-file)
+  - [Customizing exit codes](#customizing-exit-codes)
 - [Using Templates](#using-templates)
   - [jsonQuery](#jsonquery)
 
-<!-- END doctoc generated TOC please keep comment here to allow auto update -->
-
 ## Overview
 
-dockerize is a utility to simplify running applications in docker containers.  It allows you to:
-* generate application configuration files at container startup time from templates and container environment variables
-* Tail multiple log files to stdout and/or stderr
-* Wait for other services to be available using TCP, HTTP(S), unix before starting the main process.
+dockerize is a utility to simplify running applications in docker containers.
+It allows you to:
 
-The typical use case for dockerize is when you have an application that has one or more configuration files and you would like to control some of the values using environment variables.
+- generate application configuration files at container startup time
+  from templates and container environment variables
+- Tail multiple log files to stdout and/or stderr
+- Wait for other services to be available using TCP, HTTP(S), unix
+  before starting the main process.
 
-For example, a Python application using Sqlalchemy might not be able to use environment variables directly.
-It may require that the database URL be read from a python settings file with a variable named
-`SQLALCHEMY_DATABASE_URI`.  dockerize allows you to set an environment variable such as
-`DATABASE_URL` and update the python file when the container starts.
-In addition, it can also delay the starting of the python application until the database container is running and listening on the TCP port.
+The typical use case for dockerize is when you have an application
+that has one or more configuration files
+and you would like to control some of the values using environment variables.
 
-Another use case is when the application logs to specific files on the filesystem and not stdout
-or stderr. This makes it difficult to troubleshoot the container using the `docker logs` command.
-For example, nginx will log to `/var/log/nginx/access.log` and
-`/var/log/nginx/error.log` by default. While you can sometimes work around this, it's tedious to find a solution for every application. dockerize allows you to specify which logs files should be tailed and where they should be sent.
+For example, a Python application using Sqlalchemy
+might not be able to use environment variables directly.
+It may require that the database URL be read from a python settings file
+with a variable named `SQLALCHEMY_DATABASE_URI`.
+dockerize allows you to set an environment variable such as `DATABASE_URL`
+and update the python file when the container starts.
+In addition, it can also delay the starting of the python application
+until the database container is running and listening on the TCP port.
+
+Another use case is when the application logs to specific files on the filesystem
+and not stdout or stderr.
+This makes it difficult to troubleshoot the container using the `docker logs` command.
+For example, nginx will log to `/var/log/nginx/access.log`
+and `/var/log/nginx/error.log` by default.
+While you can sometimes work around this,
+it's tedious to find a solution for every application.
+dockerize allows you to specify which logs files should be tailed
+and where they should be sent.
 
 See [A Simple Way To Dockerize Applications](http://jasonwilder.com/blog/2014/10/13/a-simple-way-to-dockerize-applications/)
 
-
 ## Installation
 
-Dockerize is a statically compiled binary, so it should work with any base image.
+Dockerize available for these platforms:
+
+| Platform      | Description                                  |
+| ------------- | -------------------------------------------- |
+| darwin-x86_64 | Intel macOS                                  |
+| darwin-arm64  | Apple Silicon macOS                          |
+| linux-x86_64  | 64-bit Linux                                 |
+| linux-386     | 32-bit Linux                                 |
+| linux-arm64   | 64-bit ARM Linux (aarch64)                   |
+| linux-armel   | 32-bit ARMv5 Linux                           |
+| linux-armhf   | 32-bit ARMv6 and ARMv7 Linux                 |
+| linux-ppc64le | PowerPC 64-bit Linux                         |
+| linux-s390x   | IBM Z Linux                                  |
+| linux-mips64  | 64-bit little-endian MIPS Linux              |
+| linux-riscv64 | 64-bit RISC-V Linux                          |
+| windows-\*    | `x86_64.exe` and `arm64.exe`, not in v0.18.0 |
 
 To download it with most base images all you need is to install `curl` first:
 
@@ -74,26 +105,24 @@ apk add curl
 apt update && apt install -y curl
 ```
 
-and then either install the latest version:
+and then install the latest version
+(replace `linux-x86_64` with your platform from the table above):
 
 ```sh
-curl -sfL $(curl -s https://api.github.com/repos/ezintz/dockerize/releases/latest | grep -i /dockerize-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)\" | cut -d\" -f4) | install /dev/stdin /usr/local/bin/dockerize
+curl -sfL https://github.com/ezintz/dockerize/releases/latest/download/dockerize-linux-x86_64 | install /dev/stdin /usr/local/bin/dockerize
 ```
 
-or specific version:
+or a specific version:
 
 ```sh
-curl -sfL https://github.com/ezintz/dockerize/releases/download/v0.17.0/dockerize-`uname -s | tr '[:upper:]' '[:lower:]'`-`uname -m` | install /dev/stdin /usr/local/bin/dockerize
+curl -sfL https://github.com/ezintz/dockerize/releases/download/v0.18.0/dockerize-linux-x86_64 | install /dev/stdin /usr/local/bin/dockerize
 ```
 
-If `curl` is not available (e.g. busybox base image) then you can use `wget`:
+If `curl` is not available (e.g. busybox base image)
+then you can use `wget`:
 
-```
-### busybox: latest version
-wget -O - $(wget -O - https://api.github.com/repos/ezintz/dockerize/releases/latest | grep -i /dockerize-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)\" | cut -d\" -f4) | install /dev/stdin /usr/local/bin/dockerize
-
-### busybox: specific version
-wget -O - https://github.com/ezintz/dockerize/releases/download/v0.17.0/dockerize-`uname -s | tr '[:upper:]' '[:lower:]'`-`uname -m` | install /dev/stdin /usr/local/bin/dockerize
+```sh
+wget -O - https://github.com/ezintz/dockerize/releases/download/v0.18.0/dockerize-linux-x86_64 | install /dev/stdin /usr/local/bin/dockerize
 ```
 
 ### Verifying releases (SLSA provenance & cosign)
@@ -101,11 +130,11 @@ wget -O - https://github.com/ezintz/dockerize/releases/download/v0.17.0/dockeriz
 Starting with v0.18.0, every release is built by [GoReleaser](https://goreleaser.com) in
 GitHub Actions and ships with:
 
-* a single `checksums.txt` covering all binaries (replaces the old per-binary `.sha256` files),
-* a [SLSA level 3](https://slsa.dev) provenance attestation for the release binaries,
-* a cosign keyless signature (Sigstore) over `checksums.txt`,
-* an SBOM per binary (`*.sbom.json`; releases up to and including v0.18.0 have none), and
-* SLSA3 provenance attached as an OCI attestation on the container images (see below).
+- a single `checksums.txt` covering all binaries (replaces the old per-binary `.sha256` files),
+- a [SLSA level 3](https://slsa.dev) provenance attestation for the release binaries,
+- a cosign keyless signature (Sigstore) over `checksums.txt`,
+- an SBOM per binary (`*.sbom.json`; releases up to and including v0.18.0 have none), and
+- SLSA3 provenance attached as an OCI attestation on the container images (see below).
 
 Verify a downloaded binary against its checksum and provenance with
 [`slsa-verifier`](https://github.com/slsa-framework/slsa-verifier):
@@ -126,15 +155,36 @@ cosign verify-blob checksums.txt \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-### Docker Base Image
+### Docker Installation
 
-The `ezintz/dockerize` image is a base image based on `alpine linux`.  `dockerize` is installed in the `$PATH` and can be used directly.
+If you need to support multiple platforms in your Dockerfile,
+there are two recommended approaches:
 
-```
-FROM ezintz/dockerize
-...
-ENTRYPOINT dockerize ...
-```
+1. Use `ezintz/dockerize` as base image -
+   it's based on `alpine linux`,
+   has dockerize pre-installed in `$PATH`,
+   and available for all supported platforms:
+
+   ```dockerfile
+   FROM ezintz/dockerize:0.18.0
+   ...
+   ENTRYPOINT dockerize ...
+   ```
+
+2. Copy dockerize from the base image into your image
+   using multi-stage build:
+
+   ```dockerfile
+   FROM ezintz/dockerize:0.18.0 AS dockerize
+   FROM node:18-slim
+   ...
+   COPY --from=dockerize /usr/local/bin/dockerize /usr/local/bin/
+   ...
+   ENTRYPOINT ["dockerize", ...]
+   ```
+
+Both approaches will automatically use correct binary for your platform
+without any manual platform detection.
 
 Images are published to both Docker Hub (`ezintz/dockerize`) and
 [GHCR](https://ghcr.io) (`ghcr.io/ezintz/dockerize`); GHCR is the source of truth for
@@ -184,24 +234,24 @@ ENTRYPOINT ["/usr/local/bin/dockerize"]
 ### FIPS 140-3 mode builds
 
 Whether a Go program can be used in a FIPS 140-3 setting depends on the cryptographic module it
-was *built* with. The `-chainguard-fips` images contain a `dockerize` binary built with
+was _built_ with. The `-chainguard-fips` images contain a `dockerize` binary built with
 `GOFIPS140=v1.26.0`. According to the
 [Go FIPS 140-3 documentation](https://go.dev/doc/security/fips140), this:
 
-* links the frozen Go Cryptographic Module v1.26.0, which is covered by
+- links the frozen Go Cryptographic Module v1.26.0, which is covered by
   [CMVP Certificate #5581](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5581), and
-* enables FIPS 140-3 mode by default, so TLS connections only negotiate FIPS 140-3 approved
+- enables FIPS 140-3 mode by default, so TLS connections only negotiate FIPS 140-3 approved
   protocol versions, cipher suites, signature algorithms and key exchange mechanisms.
 
 What this does **not** mean:
 
-* The certificate covers the Go Cryptographic Module. Neither `dockerize` nor these images are
+- The certificate covers the Go Cryptographic Module. Neither `dockerize` nor these images are
   FIPS-validated products.
-* The certificate applies to the operating environments listed in the module's security policy.
+- The certificate applies to the operating environments listed in the module's security policy.
   The base image used here, `cgr.dev/chainguard/static`, is not one of them. If you need a listed
   environment, build the binary yourself (see below) and run it on one.
-* Using a validated module may not, on its own, satisfy your regulatory requirements.
-* **v0.18.0 and its `latest-chainguard-fips` image are different:** they were built with
+- Using a validated module may not, on its own, satisfy your regulatory requirements.
+- **v0.18.0 and its `latest-chainguard-fips` image are different:** they were built with
   `GOFIPS140=latest`, which enables FIPS 140-3 mode but links the Go toolchain's own copy of the
   crypto packages instead of a validated module version.
 
@@ -225,18 +275,28 @@ $ go version -m dockerize
 To build it yourself, use Go 1.27.5 or later:
 
 ```sh
-GOFIPS140=v1.26.0 CGO_ENABLED=0 go build -ldflags "-s -w" -o dockerize .
+GOFIPS140=v1.26.0 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dockerize .
+```
+
+### Go Install
+
+If you have Go installed, you can install dockerize using `go install`:
+
+```sh
+go install github.com/ezintz/dockerize@latest
 ```
 
 ## Usage
 
-dockerize works by wrapping the call to your application using the `ENTRYPOINT` or `CMD` directives.
+dockerize works by wrapping the call to your application
+using the `ENTRYPOINT` or `CMD` directives.
 
-This would generate `/etc/nginx/nginx.conf` from the template located at `/etc/nginx/nginx.tmpl` and
-send `/var/log/nginx/access.log` to `STDOUT` and `/var/log/nginx/error.log` to `STDERR` after running
-`nginx`, only after waiting for the `web` host to respond on `tcp 8000`:
+This would generate `/etc/nginx/nginx.conf` from the template located at `/etc/nginx/nginx.tmpl`
+and send `/var/log/nginx/access.log` to `STDOUT`
+and `/var/log/nginx/error.log` to `STDERR` after running `nginx`,
+only after waiting for the `web` host to respond on `tcp 8000`:
 
-``` Dockerfile
+```dockerfile
 CMD dockerize \
   -template /etc/nginx/nginx.tmpl:/etc/nginx/nginx.conf \
   -stdout /var/log/nginx/access.log \
@@ -247,161 +307,163 @@ CMD dockerize \
 
 ### Command-line Options
 
-You can specify multiple templates by passing using `-template` multiple times:
+You can specify multiple templates
+by passing using `-template` multiple times:
 
-```
-$ dockerize \
-  -template template1.tmpl:file1.cfg \
-  -template template2.tmpl:file3
-
+```sh
+dockerize -template template1.tmpl:file1.cfg -template template2.tmpl:file3
 ```
 
-Templates can be generated to `STDOUT` by not specifying a dest:
+Templates can be generated to `STDOUT`
+by not specifying a dest:
 
-```
-$ dockerize -template template1.tmpl
-
-```
-
-Template may also be a directory. In this case all files within this directory are recursively processed as template and stored with the same name in the destination directory.
-If the destination directory is omitted, the output is sent to `STDOUT`. The files in the source directory are processed in sorted order (as returned by `ioutil.ReadDir`).
-
-```
-$ dockerize -template src_dir:dest_dir
-
+```sh
+dockerize -template template1.tmpl
 ```
 
-If the destination file already exists, dockerize will overwrite it. The -no-overwrite flag overrides this behaviour.
+Template may also be a directory.
+In this case all files within this directory are recursively processed as template
+and stored with the same name in the destination directory.
+If the destination directory is omitted,
+the output is sent to `STDOUT`.
+The files in the source directory are processed in sorted order
+(as returned by `os.ReadDir`).
 
-```
-$ dockerize \
-  -no-overwrite \
-  -template template1.tmpl:file
+```sh
+dockerize -template src_dir:dest_dir
 ```
 
-You can tail multiple files to `STDOUT` and `STDERR` by passing the options multiple times.
+If the destination file already exists,
+dockerize will overwrite it.
+The `-no-overwrite` flag overrides this behaviour.
+
+```sh
+dockerize -no-overwrite -template template1.tmpl:file
+```
+
+You can tail multiple files to `STDOUT` and `STDERR`
+by passing the options multiple times.
 (These options can't be combined with `-exec`.)
 
-```
-$ dockerize \
-  -stdout info.log \
-  -stdout perf.log
-
+```sh
+dockerize -stdout info.log -stdout perf.log
 ```
 
-If your file uses `{{` and `}}` as part of it's syntax, you can change the template escape characters using the `-delims`.
+If your file uses `{{` and `}}` as part of it's syntax,
+you can change the template escape characters using the `-delims`.
 
-```
-$ dockerize \
-  -delims "<%:%>" \
-  -template template1.tmpl
+```sh
+dockerize -delims "<%:%>" -template template1.tmpl
 ```
 
 You can require all environment variables mentioned in template exists
 with `-template-strict`:
 
-```
-$ dockerize \
-  -template-strict \
-  -template template1.tmpl
+```sh
+dockerize -template-strict -template template1.tmpl
 ```
 
 HTTP headers can be specified for http/https protocols.
-If header is specified as a file path then file must contain single string with `Header: value`.
+If header is specified as a file path
+then file must contain single string with `Header: value`.
 
-```
-$ dockerize \
-  -wait http://web:80 \
-  -wait-http-header "Authorization:Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=="
+```sh
+dockerize -wait http://web:80 \
+    -wait-http-header "Authorization:Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ=="
 ```
 
-Required HTTP status codes can be specified, otherwise any 2xx status will
-be accepted.
+Required HTTP status codes can be specified,
+otherwise any 2xx status will be accepted.
 
-```
-$ dockerize \
-  -wait http://web:80 \
-  -wait-http-status-code 302 \
-  -wait-http-status-code 200
+```sh
+dockerize -wait http://web:80 \
+    -wait-http-status-code 302 \
+    -wait-http-status-code 200
 ```
 
 HTTP redirects can be ignored:
 
-```
-$ dockerize \
-  -wait http://web:80 \
-  -wait-http-skip-redirect
+```sh
+dockerize -wait http://web:80 -wait-http-skip-redirect
 ```
 
 Dockerize process can be replaced with given command.
 (This can't be combined with `-stdout`/`-stderr`.)
 
-```
-$ dockerize -exec some-command args...
+```sh
+dockerize -exec some-command args...
 ```
 
 ### Waiting for other dependencies
 
-It is common when using tools like [Docker Compose](https://docs.docker.com/compose/) to depend on services in other linked containers, however oftentimes relying on [links](https://docs.docker.com/compose/compose-file/#links) is not enough - whilst the container itself may have _started_, the _service(s)_ within it may not yet be ready - resulting in shell script hacks to work around race conditions.
+It is common when using tools like [Docker Compose](https://docs.docker.com/compose/)
+to depend on services in other linked containers,
+however oftentimes relying on [links](https://docs.docker.com/compose/compose-file/#links) is not enough -
+whilst the container itself may have _started_,
+the _service(s)_ within it may not yet be ready -
+resulting in shell script hacks to work around race conditions.
 
-Dockerize gives you the ability to wait for services on a specified protocol (`file`, `tcp`, `tcp4`, `tcp6`, `http`, `https`, `amqp`, `amqps`, `mysql` and `unix`) before starting your application:
+Dockerize gives you the ability to wait for services on a specified protocol
+(`file`, `tcp`, `tcp4`, `tcp6`, `http`, `https`, `amqp`, `amqps`, `mysql` and `unix`)
+before starting your application:
 
+```sh
+dockerize -wait tcp://db:5432 \
+    -wait http://web:80 \
+    -wait mysql://user:pass@db:3306/mydb \
+    -wait file:///tmp/generated-file
 ```
-$ dockerize \
-  -wait tcp://db:5432 \
-  -wait http://web:80 \
-  -wait file:///tmp/generated-file \
-  -wait mysql://user:pass@db:3306/dbname
-```
 
-Multiple URLs can also be specified with `-wait-list` flag, that accept a space-separated list of URLs. The behaviour is equivalent to use multiple `-wait` flags.
+Multiple URLs can also be specified with `-wait-list` flag,
+that accept a space-separated list of URLs.
+The behaviour is equivalent to use multiple `-wait` flags.
 The two flags can be combined.
 
 This command is equivalent to the one above:
 
-```
-$ dockerize -wait-list "tcp://db:5432 http://web:80 file:///tmp/generated-file"
+```sh
+dockerize -wait-list "tcp://db:5432 http://web:80 mysql://user:pass@db:3306/mydb file:///tmp/generated-file"
 ```
 
 ### Timeout
 
-You can optionally specify how long to wait for the services to become available by using the `-timeout #` argument (Default: 10 seconds).  If the timeout is reached and the service is still not available, the process exits with status code 123.
+You can optionally specify how long to wait for the services to become available
+by using the `-timeout #` argument (Default: 10 seconds).
+If the timeout is reached and the service is still not available,
+the process exits with status code 123.
 
-```
-$ dockerize \
-  -wait tcp://db:5432 \
-  -wait http://web:80 \
-  -timeout 10s
+```sh
+dockerize -wait tcp://db:5432 \
+    -wait http://web:80 \
+    -timeout 10s
 ```
 
-See [this issue](https://github.com/docker/compose/issues/374#issuecomment-126312313) for a deeper discussion, and why support isn't and won't be available in the Docker ecosystem itself.
+See [this issue](https://github.com/docker/compose/issues/374#issuecomment-126312313)
+for a deeper discussion,
+and why support isn't and won't be available in the Docker ecosystem itself.
 
 ### Delay before retrying
 
-You can optionally specify how long to wait after a failed `-wait` check by using the `-wait-retry-interval #` argument (Default: 1 second).
+You can optionally specify how long to wait after a failed `-wait` check
+by using the `-wait-retry-interval #` argument (Default: 1 second).
 
-Waiting for 5 seconds before checking again of a currently unavailable service:
+Waiting for 5 seconds before checking again
+of a currently unavailable service:
 
-```
-$ dockerize \
-  -wait tcp://db:5432 \
-  -wait-retry-interval 5s
+```sh
+dockerize -wait tcp://db:5432 -wait-retry-interval 5s
 ```
 
 ### Use custom CA for SSL cert verification for https/amqps connections
 
-```
-$ dockerize \
-  -cacert /path/to/ca.pem \
-  -wait https://web:80
+```sh
+dockerize -cacert /path/to/ca.pem -wait https://web:80
 ```
 
 ### Skip SSL cert verification for https/amqps connections
 
-```
-$ dockerize \
-  -skip-tls-verify \
-  -wait https://web:80
+```sh
+dockerize -skip-tls-verify -wait https://web:80
 ```
 
 ### Injecting env vars from INI file
@@ -410,66 +472,85 @@ You can load defaults for missing env vars from INI file.
 Multiline flag allows parsing multiline INI entries.
 File with header must contain single string with `Header: value`.
 
+```sh
+dockerize -env /path/to/file.ini \
+    -env-section SectionName \
+    -multiline …
+dockerize -env http://localhost:80/file.ini \
+    -env-header "Header: value" \
+    -env-header /path/to/file/with/header …
 ```
-$ dockerize \
-  -env /path/to/file.ini \
-  -env-section SectionName \
-  -multiline …
-$ dockerize \
-  -env http://localhost:80/file.ini \
-  -env-header "Header: value" \
-  -env-header /path/to/file/with/header …
+
+### Customizing exit codes
+
+By default, dockerize exits with code 123 when encountering errors.
+You can customize this using the `-exit-code` flag:
+
+```sh
+dockerize -exit-code 42 -wait tcp://db:5432 app
 ```
 
 ## Using Templates
 
-Templates use Golang [text/template](http://golang.org/pkg/text/template/). You can access environment
-variables within a template with `.Env`.
+Templates use Golang [text/template](http://golang.org/pkg/text/template/).
+You can access environment variables within a template with `.Env`.
 
-```
+```gotmpl
 {{ .Env.PATH }} is my path
 ```
 
-In template you can use a lot of [functions provided by
-Sprig](http://masterminds.github.io/sprig/) plus a few built in functions as well:
+In template you can use a lot of
+[functions provided by Sprig](http://masterminds.github.io/sprig/)
+plus a few built in functions as well:
 
-  * `exists $path` - Determines if a file path exists or not. `{{ if exists "/etc/default/myapp" }}`
-  * `parseUrl $url` - Parses a URL into it's [protocol, scheme, host, etc. parts](https://golang.org/pkg/net/url/#URL). Alias for [`url.Parse`](https://golang.org/pkg/net/url/#Parse)
-  * `isTrue $value` - Parses a string $value to a boolean value. `{{ if isTrue .Env.ENABLED }}`
-  * `jsonQuery $json $query` - Returns the result of a selection query against a json document.
-  * `readFile $fileName` - Returns the content of the named file or empty string if file not exists.
+- `exists $path` - Determines if a file path exists or not.
+  `{{ if exists "/etc/default/myapp" }}`
+- `parseUrl $url` - Parses a URL into it's
+  [protocol, scheme, host, etc. parts](https://golang.org/pkg/net/url/#URL).
+  Alias for [`url.Parse`](https://golang.org/pkg/net/url/#Parse)
+  `{{ (parseUrl "https://example.com/path").Host }}`
+- `isTrue $value` - Parses a string $value to a boolean value.
+  `{{ if isTrue .Env.ENABLED }}`
+- `jsonQuery $json $query` - Returns the result of a selection query
+  against a json document.
+- `readFile $fileName` - Returns the content of the named file
+  or empty string if file not exists.
+  `{{ readFile "/etc/hostname" }}`
 
-**WARNING! Incompatibility with [original dockerize
-v0.6.1](https://github.com/jwilder/dockerize)!** These template functions
-was changed because of adding Sprig functions, so carefully review your
-templates before upgrading:
+**WARNING! Incompatibility with [original dockerize v0.6.1](https://github.com/jwilder/dockerize)!**
+These template functions was changed because of adding Sprig functions,
+so carefully review your templates before upgrading:
 
-* `default` - order of params has changed.
-* `contains` - now it works on string instead of map, use `hasKey` instead.
-* `split` - now it split into map instead of list, use `splitList` instead.
-* `replace` - order and amount of params has changed.
-* `loop` - removed, use `untilStep` instead.
+- `default` - order of params has changed.
+- `contains` - now it works on string instead of map, use `hasKey` instead.
+- `split` - now it split into map instead of list, use `splitList` instead.
+- `replace` - order and amount of params has changed.
+- `loop` - removed, use `untilStep` instead.
 
 ### jsonQuery
 
-Objects and fields are accessed by name. Array elements are accessed by index in square brackets (e.g. `[1]`). Nested elements are separated by dots (`.`).
+Objects and fields are accessed by name.
+Array elements are accessed by index in square brackets (e.g. `[1]`).
+Nested elements are separated by dots (`.`).
 
 **Examples:**
 
 With the following JSON in `.Env.SERVICES`
 
-```
+```json
 {
   "services": [
     {
       "name": "service1",
-      "port": 8000,
-    },{
+      "port": 8000
+    },
+    {
       "name": "service2",
-      "port": 9000,
+      "port": 9000
     }
   ]
 }
 ```
 
-the template expression `jsonQuery .Env.SERVICES "services.[1].port"` returns `9000`.
+the template expression `jsonQuery .Env.SERVICES "services.[1].port"`
+returns `9000`.
