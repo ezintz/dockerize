@@ -16,7 +16,7 @@ mise install                   # installs the linters and formatters pinned in m
 mise run ci                    # full CI check: formatting drift, tests with -race, all linters
 mise run fmt                   # format Go, YAML, TOML and Markdown files
 mise run lint                  # actionlint, hadolint, prettier, taplo, yamlfmt, golangci-lint
-goreleaser release --snapshot --clean --skip=sign  # local dry-run of the full release (binaries, SBOMs, Docker images; needs syft)
+goreleaser release --snapshot --clean --skip=sign  # local dry-run of the full release (binaries, SBOMs, Docker images; needs syft and QEMU)
 goreleaser check               # validate .goreleaser.yaml
 
 go test ./...                  # run all tests directly

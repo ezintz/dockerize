@@ -82,6 +82,16 @@ jobs:
           # into the published binaries.
           cache: false
 
+      # The Alpine image runs apk for every platform; amd64 also runs 386.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          # This job can publish and sign, so the privileged emulator image must
+          # not change unnoticed. Dependabot does not update this version.
+          image: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm,arm64,ppc64le,riscv64,s390x
+          # A cache written by another run could replace the pinned image.
+          cache-image: false
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # DOCKERHUB_USERNAME is a plain (non-secret) repository variable, not a
