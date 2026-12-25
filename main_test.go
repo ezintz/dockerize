@@ -559,6 +559,19 @@ func TestWaitRedactsPassword(tt *testing.T) {
 	}
 }
 
+func TestBadWaitSchemeRedactsPassword(tt *testing.T) {
+	tt.Parallel()
+	t := checkT(tt)
+
+	out, err := testexec.Func(t, main,
+		"-wait", "tcp://user:s3cret@db:5432",
+		"-wait", "bad://user:s3cret@db",
+	).CombinedOutput()
+	t.Match(err, "exit status 2")
+	t.Match(out, "tcp://user:xxxxx@db:5432 bad://user:xxxxx@db")
+	t.NotMatch(out, "s3cret")
+}
+
 func TestWaitMySQL(tt *testing.T) {
 	tt.Parallel()
 	t := checkT(tt)
