@@ -1,0 +1,100 @@
+name: Grype
+
+# govulncheck only reports vulnerable Go code that dockerize can reach. This
+# scans what users pull: the base image packages and everything compiled into
+# the binary.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # Scans the published images instead of a build of the current commit, because
+  # a vulnerability can become known after the release that contains it. The fix
+  # is a new release.
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Scan ${{ matrix.variant }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write # to upload the results
+    strategy:
+      fail-fast: false
+      matrix:
+        # Mirrors dockers_v2 in .goreleaser.yaml.
+        include:
+          - variant: alpine
+            build: dockerize
+            dockerfile: Dockerfile
+            tag: latest
+          - variant: chainguard
+            build: dockerize
+            dockerfile: Dockerfile.chainguard
+            tag: latest-chainguard
+          - variant: chainguard-fips
+            build: dockerize-fips
+            dockerfile: Dockerfile.chainguard
+            tag: latest-chainguard-fips
+    env:
+      PUBLISHED: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: env.PUBLISHED == 'false'
+        with:
+          go-version-file: go.mod
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        if: env.PUBLISHED == 'false'
+        with:
+          version: v2.20.7
+          install-only: true
+
+      - name: Build the image
+        if: env.PUBLISHED == 'false'
+        env:
+          BUILD_ID: ${{ matrix.build }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          context="$RUNNER_TEMP/image"
+          mkdir -p "$context/linux/amd64"
+          goreleaser build --snapshot --single-target --id "$BUILD_ID" --output "$context/linux/amd64/dockerize"
+          docker build --platform linux/amd64 --file "$DOCKERFILE" --tag dockerize:scan "$context"
+
+      - id: grype
+        uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          # Dependabot does not update this version.
+          grype-version: v0.124.0
+
+      - name: Scan the image
+        id: scan
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+          TARGET: ${{ env.PUBLISHED == 'true' && format('registry:ghcr.io/ezintz/dockerize:{0}', matrix.tag) || 'docker:dockerize:scan' }}
+        run: |
+          "$GRYPE" "$TARGET" --platform linux/amd64 --only-fixed --fail-on high \
+            --output table --output sarif=grype.sarif
+
+      # The token of a pull request from a fork cannot write security events.
+      # `head.repo.fork` would not tell: this repository is a fork itself.
+      - name: Upload the results to code scanning
+        if: >-
+          !cancelled() && steps.scan.outcome != 'skipped' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: grype.sarif
+          # Published and freshly built images must not close each other's alerts.
+          category: grype-${{ env.PUBLISHED == 'true' && 'published' || 'build' }}-${{ matrix.variant }}
