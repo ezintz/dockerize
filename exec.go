@@ -1,18 +1,18 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"os/signal"
-	"syscall"
 )
 
 func runCmd(name string, args ...string) (int, error) {
-	cmd := exec.Command(name, args...) //nolint:gosec,noctx // Running the given command until it exits is the purpose of this tool.
+	cmd := exec.CommandContext(context.Background(), name, args...) //nolint:gosec // By design.
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	setSysProcAttr(cmd)
+	osSetSysProcAttr(cmd)
 
 	err := cmd.Start()
 	if err != nil {
@@ -21,16 +21,7 @@ func runCmd(name string, args ...string) (int, error) {
 
 	const sigcSize = 8
 	sigc := make(chan os.Signal, sigcSize)
-	signal.Notify(sigc,
-		syscall.SIGHUP,
-		syscall.SIGINT,
-		syscall.SIGQUIT,
-		syscall.SIGABRT,
-		syscall.SIGUSR1,
-		syscall.SIGUSR2,
-		syscall.SIGALRM,
-		syscall.SIGTERM,
-	)
+	signal.Notify(sigc, osNotifySignals...)
 	go func() {
 		for sig := range sigc {
 			// This will duplicate some signals if they're
@@ -46,7 +37,7 @@ func runCmd(name string, args ...string) (int, error) {
 	close(sigc)
 
 	if cmd.ProcessState != nil {
-		return cmd.ProcessState.Sys().(syscall.WaitStatus).ExitStatus(), nil //nolint:forcetypeassert // Unix-only.
+		return osGetExitStatus(cmd.ProcessState), nil
 	}
 	return 0, err
 }

@@ -1,16 +1,16 @@
+// Tool dockerize simplify running applications in docker containers.
 package main
 
 import (
 	"flag"
 	"fmt"
 	"log"
-	"net/url"
+	urlpkg "net/url"
 	"os"
-	"os/exec"
 	"path"
 	"runtime"
+	"runtime/debug"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -29,6 +29,7 @@ const (
 	defWaitRetryInterval = time.Second
 	exitCodeUsage        = 2
 	exitCodeFatal        = 123
+	versionUnknown       = "unknown"
 )
 
 // Read-only globals for use only within init() and main().
@@ -36,7 +37,6 @@ const (
 //nolint:gochecknoglobals // By design.
 var (
 	app = strings.TrimSuffix(path.Base(os.Args[0]), ".test")
-	ver = "unknown" // set by ./release
 	cfg struct {
 		version       bool
 		ini           iniConfig
@@ -78,7 +78,30 @@ func init() { //nolint:gochecknoinits // By design.
 	flag.StringVar(&cfg.waitList, "wait-list", "", "a space-separated list of URLs to wait for\ncan be combined with -wait flag")
 	flag.BoolVar(&cfg.exec, "exec", false, "replace dockerize process with given command")
 
-	flag.Usage = usage
+	flag.Usage = usage //nolint:reassign // By design.
+}
+
+// getVersionFromBuildInfo returns version information from VCS data embedded in the binary.
+func getVersionFromBuildInfo(buildInfo *debug.BuildInfo) string {
+	if buildInfo == nil {
+		return versionUnknown
+	}
+
+	// Try to get version from module version (works with go install)
+	if buildInfo.Main.Version != "" && buildInfo.Main.Version != "(devel)" {
+		return buildInfo.Main.Version
+	}
+
+	return versionUnknown
+}
+
+// getVersion returns version information from VCS data embedded in the binary.
+func getVersion() string {
+	buildInfo, ok := debug.ReadBuildInfo()
+	if !ok {
+		return versionUnknown
+	}
+	return getVersionFromBuildInfo(buildInfo)
 }
 
 func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
@@ -87,29 +110,31 @@ func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
 	}
 
 	var iniURL, iniHTTP, templatePathBad, waitBadScheme, waitHTTP, waitAMQPS bool
-	if u, err := url.Parse(cfg.ini.source); err == nil && u.IsAbs() {
+	var parseErr error
+	u, parseErr := urlpkg.Parse(cfg.ini.source)
+	if parseErr == nil && u.IsAbs() {
 		iniURL = true
 		iniHTTP = u.Scheme == schemeHTTP || u.Scheme == schemeHTTPS
 	}
-	for _, path := range cfg.templatePaths {
-		const maxParts = 2
-		parts := strings.Split(path, ":")
-		templatePathBad = templatePathBad || path == "" || parts[0] == "" || len(parts) > maxParts
+	for _, tmplPaths := range cfg.templatePaths {
+		src, _ := parseTemplatePaths(tmplPaths)
+		templatePathBad = templatePathBad || src == ""
 	}
 
-	waitListParts := strings.Fields(cfg.waitList)
-	for _, url := range waitListParts {
-		if err := cfg.waitURLs.Set(url); err != nil {
+	waitListParts := strings.FieldsSeq(cfg.waitList)
+	for url := range waitListParts {
+		err := cfg.waitURLs.Set(url)
+		if err != nil {
 			fatalFlagValue("unable to parse URLs list", "wait-list", url)
 		}
 	}
 
 	for _, u := range cfg.waitURLs {
 		switch u.Scheme {
-		case schemeFile, schemeTCP, schemeTCP4, schemeTCP6, schemeUnix, schemeMySQL:
+		case schemeFile, schemeTCP, schemeTCP4, schemeTCP6, schemeUnix,
+			schemeAMQP, schemeMySQL:
 		case schemeHTTP, schemeHTTPS:
 			waitHTTP = true
-		case schemeAMQP:
 		case schemeAMQPS:
 			waitAMQPS = true
 		default:
@@ -149,7 +174,7 @@ func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
 	case cfg.exec && flag.NArg() == 0:
 		fatalFlagValue("require command to exec", "exec", cfg.exec)
 	case cfg.version:
-		fmt.Println(app, ver, runtime.Version())
+		fmt.Println(app, getVersion(), runtime.Version())
 		os.Exit(0)
 	}
 
@@ -182,19 +207,16 @@ func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
 		fatalf("Failed to wait: %s.", err)
 	}
 
-	for _, path := range cfg.tailStdout {
-		tailFile(path, os.Stdout)
+	for _, tailPath := range cfg.tailStdout {
+		tailFile(tailPath, os.Stdout)
 	}
-	for _, path := range cfg.tailStderr {
-		tailFile(path, os.Stderr)
+	for _, tailPath := range cfg.tailStderr {
+		tailFile(tailPath, os.Stderr)
 	}
 
 	switch {
 	case cfg.exec:
-		arg0, err := exec.LookPath(flag.Arg(0))
-		if err == nil {
-			err = syscall.Exec(arg0, flag.Args(), os.Environ()) //nolint:gosec // False positive.
-		}
+		err := osExecCmd(flag.Args(), os.Environ())
 		if err != nil {
 			fatalf("Failed to run command: %s.", err)
 		}
@@ -210,12 +232,13 @@ func main() { //nolint:gocyclo,gocognit,funlen // TODO Refactor?
 }
 
 func warnIfFail(f func() error) {
-	if err := f(); err != nil {
+	err := f()
+	if err != nil {
 		log.Printf("Warning: %s.", err)
 	}
 }
 
-func fatalf(format string, v ...interface{}) {
+func fatalf(format string, v ...any) {
 	log.Printf(format, v...)
 	os.Exit(cfg.exitCodeFatal) //nolint:revive // By design.
 }

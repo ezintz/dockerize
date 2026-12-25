@@ -7,8 +7,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
+	urlpkg "net/url"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -20,24 +21,73 @@ import (
 )
 
 func TestFlagHelp(tt *testing.T) {
-	t := check.T(tt)
-	t.Parallel()
+	tt.Parallel()
+	t := check.Must(tt)
 	out, err := testexec.Func(t, main, "-h").CombinedOutput()
 	t.Nil(err)
 	t.Match(out, "Usage:")
 }
 
-func TestFlagVersion(tt *testing.T) {
-	t := check.T(tt)
-	t.Parallel()
-	out, err := testexec.Func(t, main, "-version").CombinedOutput()
-	t.Nil(err)
-	t.Match(out, ver)
+func TestGetVersionFromBuildInfo(tt *testing.T) {
+	tt.Parallel()
+	t := check.Must(tt)
+
+	// Test with nil buildInfo
+	version := getVersionFromBuildInfo(nil)
+	t.Equal(version, versionUnknown)
+
+	// Table-driven tests for different version scenarios
+	tests := []struct {
+		name     string
+		version  string
+		expected string
+	}{
+		{
+			name:     "empty version",
+			version:  "",
+			expected: versionUnknown,
+		},
+		{
+			name:     "devel version",
+			version:  "(devel)",
+			expected: versionUnknown,
+		},
+		{
+			name:     "valid version",
+			version:  "v1.2.3",
+			expected: "v1.2.3",
+		},
+		{
+			name:     "version without v prefix",
+			version:  "1.2.3",
+			expected: "1.2.3",
+		},
+	}
+
+	for _, tc := range tests {
+		tt.Run(tc.name, func(tt *testing.T) {
+			tt.Parallel()
+			t := check.Must(tt)
+			buildInfo := &debug.BuildInfo{
+				Main: debug.Module{Version: tc.version},
+			}
+			result := getVersionFromBuildInfo(buildInfo)
+			t.Equal(result, tc.expected)
+		})
+	}
 }
 
-func TestFlag(tt *testing.T) {
-	t := check.T(tt)
+func TestFlagVersion(tt *testing.T) {
+	tt.Parallel()
+	t := check.Must(tt)
+	out, err := testexec.Func(t, main, "-version").CombinedOutput()
+	t.Nil(err)
+	t.Match(out, getVersion())
+}
+
+func TestFlag(t *testing.T) {
 	t.Parallel()
+
 	cases := []struct {
 		flags []string
 		want  string
@@ -55,7 +105,7 @@ func TestFlag(tt *testing.T) {
 		{[]string{"-env-header", " name : some value "}, `-env with HTTP`},
 		{[]string{"-env-header", "n:v", "-env", "/dev/null"}, `-env with HTTP`},
 		{[]string{"-template", ""}, `src:dst or src`},
-		{[]string{"-template", "a:b:c"}, `src:dst or src`},
+		{[]string{"-template", "aa:bb:cc"}, `src:dst or src`},
 		{[]string{"-template", ":"}, `src:dst or src`},
 		{[]string{"-template", ":b"}, `src:dst or src`},
 		{[]string{"-template", " "}, ``},
@@ -71,11 +121,10 @@ func TestFlag(tt *testing.T) {
 		{[]string{"-delims", "a a:b"}, `left:right`},
 		{[]string{"-delims", "a:b"}, `-template`},
 		{[]string{"-delims", " a: b ", "-template", "a"}, ``},
-		{[]string{"-wait", ""}, `file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps/mysql`},
-		{[]string{"-wait", "/dev/null"}, `file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps/mysql`},
+		{[]string{"-wait", ""}, `file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps`},
+		{[]string{"-wait", "/dev/null"}, `file/tcp/tcp4/tcp6/unix/http/https/amqp/amqps`},
 		{[]string{"-wait", "file:///dev/null", "-wait", "http:", "-wait", "https:"}, ``},
 		{[]string{"-wait", "tcp:", "-wait", "tcp4:", "-wait", "tcp6:", "-wait", "unix:"}, ``},
-		{[]string{"-wait", "mysql://127.0.0.1:3306/db"}, ``},
 		{[]string{"-wait-list", "tcp: tcp4: http: https: unix: file:"}, ``},
 		{[]string{"-wait-http-header", ""}, `name:value`},
 		{[]string{"-wait-http-header", "a:b"}, `-wait with HTTP`},
@@ -107,13 +156,23 @@ func TestFlag(tt *testing.T) {
 	}
 	for _, v := range cases {
 		t.Run(strings.Join(v.flags, " "), func(tt *testing.T) {
-			t := check.T(tt)
-			t.Parallel()
+			tt.Parallel()
+			t := check.Must(tt)
+			// Skip tests with invalid Windows filenames because they return
+			// different error messages than Unix-like systems not handled
+			// by os.IsNotExist() used in flag.go.
+			if isWindows {
+				for _, flag := range v.flags {
+					if flag == ":" || flag == " : " || flag == " name : " || flag == " : value " {
+						t.Skip("Skipping test with Windows-incompatible filename")
+					}
+				}
+			}
 			flags := append(v.flags, "-version") //nolint:gocritic // By design.
 			out, err := testexec.Func(t, main, flags...).CombinedOutput()
 			if v.want == "" {
 				t.Nil(err)
-				t.Match(out, ver)
+				t.Match(out, getVersion())
 			} else {
 				t.Match(err, "exit status 2")
 				t.Match(out, `invalid value .* `+v.flags[0]+`:.*`+v.want)
@@ -123,57 +182,61 @@ func TestFlag(tt *testing.T) {
 }
 
 func TestFailedINI(tt *testing.T) {
-	t := check.T(tt)
-	t.Parallel()
+	tt.Parallel()
+	t := check.Must(tt)
 	out, err := testexec.Func(t, main, "-exit-code", "42", "-env", "nosuch.ini").CombinedOutput()
 	t.Match(err, "exit status 42")
-	t.Match(out, `nosuch.ini: no such file`)
+	t.Match(out, `nosuch.ini:.*(no such file|cannot find the file)`)
 }
 
 func TestFailedTemplate(tt *testing.T) {
-	t := check.T(tt)
-	t.Parallel()
+	tt.Parallel()
+	t := check.Must(tt)
 	out, err := testexec.Func(t, main, "-template", "nosuch.tmpl").CombinedOutput()
 	t.Match(err, "exit status 123")
-	t.Match(out, `nosuch.tmpl: no such file`)
+	t.Match(out, `nosuch.tmpl:.*(no such file|cannot find the file)`)
 }
 
 func TestFailedStrictTemplate(tt *testing.T) {
-	t := check.T(tt)
-	t.Parallel()
+	tt.Parallel()
+	t := check.Must(tt)
 	out, err := testexec.Func(t, main, "-template", "testdata/src1.tmpl", "-template-strict").CombinedOutput()
 	t.Match(err, "exit status 123")
 	t.Match(out, `no entry for key "C"`)
 }
 
 func TestFailedWait(tt *testing.T) {
-	t := check.T(tt)
-	t.Parallel()
-	out, err := testexec.Func(t, main, "-wait", "file:///nosuch", "-timeout", "0.1s").CombinedOutput()
+	tt.Parallel()
+	t := checkT(tt)
+	badPath := `/nosuch`
+	if isWindows {
+		badPath = `C:\nosuch`
+	}
+	out, err := testexec.Func(t, main, "-wait", t.FileURI(badPath), "-timeout", "0.1s").CombinedOutput()
 	t.Match(err, "exit status 123")
-	t.Match(out, `/nosuch: no such file`)
+	t.Match(out, `/nosuch:.*(no such file|cannot find the file)`)
 }
 
 func TestNothing(tt *testing.T) {
-	t := check.T(tt)
-	t.Parallel()
+	tt.Parallel()
+	t := check.Must(tt)
 	out, err := testexec.Func(t, main).CombinedOutput()
 	t.Nil(err)
 	t.Match(out, `^$`)
 }
 
 func TestTail(tt *testing.T) {
+	tt.Parallel()
 	t := checkT(tt)
-	t.Parallel()
 
 	var logf [4]*os.File
 	var logn [4]string
 	if os.Getenv("GO_WANT_HELPER_PROCESS") == "" { // don't do this again in subprocess
 		for i := range logf {
-			logf[i] = t.NoErrFile(os.CreateTemp("", "gotest")) //nolint:usetesting // By design: subprocess-forking test harness manages its own cleanup.
+			logf[i] = t.NoErrFile(os.CreateTemp(t.TempDir(), "gotest"))
 			logn[i] = logf[i].Name()
-			defer os.Remove(logn[i]) //nolint:gocritic,revive // By design.
-			defer logf[i].Close()    //nolint:gocritic,revive // By design.
+			defer os.Remove(logn[i]) //nolint:gocritic,revive,nolintlint // By design.
+			defer logf[i].Close()    //nolint:gocritic,revive,nolintlint // By design.
 		}
 	}
 
@@ -192,7 +255,11 @@ func TestTail(tt *testing.T) {
 	time.Sleep(testSecond)
 
 	t.Nil(cmd.Process.Kill())
-	t.Match(cmd.Wait(), `signal: killed`)
+	if isWindows {
+		cmd.Wait() // No SIGKILL on Windows.
+	} else {
+		t.Match(cmd.Wait(), `signal: killed`)
+	}
 	stdout := cmd.Stdout.(*bytes.Buffer).String()
 	stderr := cmd.Stderr.(*bytes.Buffer).String()
 	t.Match(stdout, `(?m)^log0$`)
@@ -202,52 +269,60 @@ func TestTail(tt *testing.T) {
 }
 
 func TestWaitList(tt *testing.T) {
+	tt.Parallel()
 	t := checkT(tt)
-	t.Parallel()
 
-	var logn, filen, unixn string
+	var logn, filen, fileURI, unixn string
 	if os.Getenv("GO_WANT_HELPER_PROCESS") == "" { // don't do this again in subprocess
-		logf := t.NoErrFile(os.CreateTemp("", "gotest")) //nolint:usetesting // By design: subprocess-forking test harness manages its own cleanup.
+		logf := t.NoErrFile(os.CreateTemp(t.TempDir(), "gotest"))
 		logn = logf.Name()
 		defer os.Remove(logn)
 		defer logf.Close()
 		filen = t.TempPath()
+		fileURI = t.FileURI(filen)
 		unixn = t.TempPath()
 	}
 
-	lnTCP := t.NoErrListen(net.Listen("tcp", "127.0.0.1:0"))
+	lnTCP := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0"))
 	t.Nil(lnTCP.Close())
-	lnTCP4 := t.NoErrListen(net.Listen("tcp4", "127.0.0.1:0"))
+	lnTCP4 := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0"))
 	t.Nil(lnTCP4.Close())
 	mux := http.NewServeMux()
 	ts := httptest.NewUnstartedServer(mux)
-	defer ts.Close()
+	t.Cleanup(ts.Close)
 
-	cmd := testexec.Func(t, main,
+	waitListStr := "tcp://" + lnTCP.Addr().String() + " tcp4://" + lnTCP4.Addr().String()
+	if !isWindows {
+		waitListStr += " unix://" + unixn
+	}
+	args := []string{ //nolint:prealloc // False positive.
 		"-env", "testdata/env1.ini",
 		"-template", "testdata/src1.tmpl",
 		"-no-overwrite",
-		"-wait", "file://"+filen,
-		"-wait-list", "tcp://"+lnTCP.Addr().String()+" tcp4://"+lnTCP4.Addr().String()+" unix://"+unixn,
-		"-wait", "http://"+ts.Listener.Addr().String()+"/redirect",
+		"-wait", fileURI,
+		"-wait-list", waitListStr,
+		"-wait", "http://" + ts.Listener.Addr().String() + "/redirect",
 		"-timeout", testSecond.String(),
 		"-wait-retry-interval", (testSecond / 10).String(),
 		"-stderr", logn,
-		"sh", "-c", "sleep 1; exit 42",
-	)
+	}
+	args = append(args, shellCmd...)
+	cmd := testexec.Func(t, main, args...)
 	cmd.Stdout = &bytes.Buffer{}
 	cmd.Stderr = &bytes.Buffer{}
 	t.Nil(cmd.Start())
 
 	time.Sleep(testSecond / 2)
 	t.Nil(t.NoErrFile(os.Create(filen)).Close())
-	defer os.Remove(filen)
-	lnUnix := t.NoErrListen(net.Listen("unix", unixn))
-	defer lnUnix.Close()
-	lnTCP = t.NoErrListen(net.Listen("tcp", lnTCP.Addr().String()))
-	defer lnTCP.Close()
-	lnTCP4 = t.NoErrListen(net.Listen("tcp4", lnTCP4.Addr().String()))
-	defer lnTCP4.Close()
+	t.Cleanup(func() { os.Remove(filen) })
+	if !isWindows {
+		lnUnix := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "unix", unixn))
+		defer lnUnix.Close()
+	}
+	lnTCP = t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp", lnTCP.Addr().String()))
+	t.Cleanup(func() { lnTCP.Close() })
+	lnTCP4 = t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp4", lnTCP4.Addr().String()))
+	t.Cleanup(func() { lnTCP4.Close() })
 	var callOK bool
 	mux.HandleFunc("/redirect", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/ok", http.StatusFound)
@@ -260,61 +335,67 @@ func TestWaitList(tt *testing.T) {
 	t.Match(cmd.Wait(), `exit status 42`)
 	stdout := cmd.Stdout.(*bytes.Buffer).String()
 	stderr := cmd.Stderr.(*bytes.Buffer).String()
-	t.Equal(stdout, "A=10 B=20 C=31\n")
+	t.Equal(strings.TrimSpace(stdout), "A=10 B=20 C=31")
 	t.Contains(stderr, "Ready:")
 
 	t.True(callOK)
 }
 
 func TestSmoke1(tt *testing.T) {
+	tt.Parallel()
 	t := checkT(tt)
-	t.Parallel()
 
-	var logn, filen, unixn string
+	var logn, filen, fileURI, unixn string
 	if os.Getenv("GO_WANT_HELPER_PROCESS") == "" { // don't do this again in subprocess
-		logf := t.NoErrFile(os.CreateTemp("", "gotest")) //nolint:usetesting // By design: subprocess-forking test harness manages its own cleanup.
+		logf := t.NoErrFile(os.CreateTemp(t.TempDir(), "gotest"))
 		logn = logf.Name()
 		defer os.Remove(logn)
 		defer logf.Close()
 		filen = t.TempPath()
+		fileURI = t.FileURI(filen)
 		unixn = t.TempPath()
 	}
 
-	lnTCP := t.NoErrListen(net.Listen("tcp", "127.0.0.1:0"))
+	lnTCP := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0"))
 	t.Nil(lnTCP.Close())
-	lnTCP4 := t.NoErrListen(net.Listen("tcp4", "127.0.0.1:0"))
+	lnTCP4 := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0"))
 	t.Nil(lnTCP4.Close())
 	mux := http.NewServeMux()
 	ts := httptest.NewUnstartedServer(mux)
-	defer ts.Close()
+	t.Cleanup(ts.Close)
 
-	cmd := testexec.Func(t, main,
+	args := []string{
 		"-env", "testdata/env1.ini",
 		"-template", "testdata/src1.tmpl",
 		"-no-overwrite",
-		"-wait", "file://"+filen,
-		"-wait", "tcp://"+lnTCP.Addr().String(),
-		"-wait", "tcp4://"+lnTCP4.Addr().String(),
-		"-wait", "unix://"+unixn,
-		"-wait", "http://"+ts.Listener.Addr().String()+"/redirect",
+		"-wait", fileURI,
+		"-wait", "tcp://" + lnTCP.Addr().String(),
+		"-wait", "tcp4://" + lnTCP4.Addr().String(),
+		"-wait", "http://" + ts.Listener.Addr().String() + "/redirect",
 		"-timeout", testSecond.String(),
 		"-wait-retry-interval", (testSecond / 10).String(),
 		"-stderr", logn,
-		"sh", "-c", "sleep 1; exit 42",
-	)
+	}
+	if !isWindows {
+		args = append(args, "-wait", "unix://"+unixn)
+	}
+	args = append(args, shellCmd...)
+	cmd := testexec.Func(t, main, args...)
 	cmd.Stdout = &bytes.Buffer{}
 	cmd.Stderr = &bytes.Buffer{}
 	t.Nil(cmd.Start())
 
 	time.Sleep(testSecond / 2)
 	t.Nil(t.NoErrFile(os.Create(filen)).Close())
-	defer os.Remove(filen)
-	lnUnix := t.NoErrListen(net.Listen("unix", unixn))
-	defer lnUnix.Close()
-	lnTCP = t.NoErrListen(net.Listen("tcp", lnTCP.Addr().String()))
-	defer lnTCP.Close()
-	lnTCP4 = t.NoErrListen(net.Listen("tcp4", lnTCP4.Addr().String()))
-	defer lnTCP4.Close()
+	t.Cleanup(func() { os.Remove(filen) })
+	if !isWindows {
+		lnUnix := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "unix", unixn))
+		defer lnUnix.Close()
+	}
+	lnTCP = t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp", lnTCP.Addr().String()))
+	t.Cleanup(func() { lnTCP.Close() })
+	lnTCP4 = t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp4", lnTCP4.Addr().String()))
+	t.Cleanup(func() { lnTCP4.Close() })
 	var callOK bool
 	mux.HandleFunc("/redirect", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/ok", http.StatusFound)
@@ -327,15 +408,19 @@ func TestSmoke1(tt *testing.T) {
 	t.Match(cmd.Wait(), `exit status 42`)
 	stdout := cmd.Stdout.(*bytes.Buffer).String()
 	stderr := cmd.Stderr.(*bytes.Buffer).String()
-	t.Equal(stdout, "A=10 B=20 C=31\n")
+	t.Equal(strings.TrimSpace(stdout), "A=10 B=20 C=31")
 	t.Contains(stderr, "Ready:")
 
 	t.True(callOK)
 }
 
 func TestSmoke2(tt *testing.T) {
+	tt.Parallel()
 	t := checkT(tt)
-	t.Parallel()
+
+	if isWindows {
+		t.Skip("TestSmoke2 uses Unix-specific features not supported on Windows")
+	}
 
 	dstDir := t.TempPath()
 	if strings.Contains(dstDir, "/gotest") { // protect in case of bug in TempPath
@@ -343,7 +428,7 @@ func TestSmoke2(tt *testing.T) {
 	}
 	mux := http.NewServeMux()
 	ts := httptest.NewUnstartedServer(mux)
-	defer ts.Close()
+	t.Cleanup(ts.Close)
 
 	cmd := testexec.Func(t, main,
 		"-env", "https://"+ts.Listener.Addr().String()+"/ini",
@@ -365,8 +450,8 @@ func TestSmoke2(tt *testing.T) {
 		"sh", "-c", `
 			exec </dev/null 2>/dev/null
 			echo $$
-			trap ''                          HUP INT QUIT ABRT ALRM TERM
-			trap 'echo USR; exec >/dev/null' USR1 USR2
+			trap ''                          HUP QUIT ABRT ALRM TERM
+			trap 'echo INT; exec >/dev/null' INT
 			sleep 10 >/dev/null &
 			while ! wait; do :; done
 			exit 42
@@ -396,7 +481,7 @@ func TestSmoke2(tt *testing.T) {
 	ts.StartTLS()
 
 	time.Sleep(testSecond)
-	t.Nil(cmd.Process.Signal(syscall.SIGUSR1))
+	t.Nil(cmd.Process.Signal(syscall.SIGINT))
 	t.Nil(cmd.Process.Signal(syscall.SIGTERM))
 	time.Sleep(testSecond)
 	t.Nil(cmd.Process.Kill())
@@ -418,7 +503,7 @@ func TestSmoke2(tt *testing.T) {
 	}
 	t.Nil(child.Release())
 
-	t.Equal(parts[1], "USR\n")
+	t.Equal(parts[1], "INT\n")
 
 	t.True(callINI)
 	t.True(callRedirect)
@@ -430,12 +515,12 @@ func TestSmoke2(tt *testing.T) {
 }
 
 func TestMySQLDSN(tt *testing.T) {
+	tt.Parallel()
 	t := checkT(tt)
-	t.Parallel()
 
-	u := &url.URL{ //nolint:exhaustruct // Only overriding non-default fields.
+	u := &urlpkg.URL{
 		Scheme: "mysql",
-		User:   url.UserPassword("user", "pass"),
+		User:   urlpkg.UserPassword("user", "pass"),
 		Host:   "127.0.0.1:3306",
 		Path:   "/dbname",
 	}
@@ -444,9 +529,51 @@ func TestMySQLDSN(tt *testing.T) {
 }
 
 func TestFailedWaitMySQL(tt *testing.T) {
-	t := check.T(tt)
-	t.Parallel()
-	out, err := testexec.Func(t, main, "-wait", "mysql://127.0.0.1:1", "-timeout", "0.1s").CombinedOutput()
+	tt.Parallel()
+	t := checkT(tt)
+
+	out, err := testexec.Func(t, main,
+		"-wait", "mysql://127.0.0.1:1",
+		"-timeout", "0.1s",
+	).CombinedOutput()
 	t.Match(err, "exit status 123")
 	t.Match(out, "timed out")
+}
+
+func TestWaitRedactsPassword(tt *testing.T) {
+	tt.Parallel()
+
+	for _, scheme := range []string{"tcp", "http", "amqp", "mysql"} {
+		tt.Run(scheme, func(tt *testing.T) {
+			tt.Parallel()
+			t := checkT(tt)
+			out, err := testexec.Func(t, main,
+				"-wait", scheme+"://user:s3cret@127.0.0.1:1",
+				"-timeout", "0.5s",
+			).CombinedOutput()
+			t.Match(err, "exit status 123")
+			t.Match(out, "Waiting for "+scheme+"://user:xxxxx@")
+			t.Match(out, "timed out: "+scheme+"://user:xxxxx@")
+			t.NotMatch(out, "s3cret")
+		})
+	}
+}
+
+func TestWaitMySQL(tt *testing.T) {
+	tt.Parallel()
+	t := checkT(tt)
+
+	mysqlURL := os.Getenv("DOCKERIZE_TEST_MYSQL")
+	if mysqlURL == "" {
+		t.Skip("Skipping MySQL integration test: DOCKERIZE_TEST_MYSQL not set")
+	}
+
+	args := make([]string, 0, 4+len(shellCmd))
+	args = append(args, []string{"-wait", mysqlURL, "-timeout", "10s"}...)
+	args = append(args, shellCmd...)
+	cmd := testexec.Func(t, main, args...)
+	cmd.Stdout = &bytes.Buffer{}
+	cmd.Stderr = &bytes.Buffer{}
+	t.Nil(cmd.Start())
+	t.Match(cmd.Wait(), `exit status 42`)
 }

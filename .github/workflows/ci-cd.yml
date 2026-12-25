@@ -1,11 +1,8 @@
-name: Build and release
+name: Release
 
 on:
   push:
     tags: v*
-    branches: main
-  pull_request:
-    branches: main
 
 permissions:
   contents: read
@@ -13,46 +10,12 @@ permissions:
 jobs:
 
   test:
-    runs-on: 'ubuntu-latest'
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-          cache-dependency-path: go.sum
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/bin
-            ~/go/pkg
-            ~/go/src
-            ~/.cache/go-build
-            ~/.cache/golangci-lint
-            .gobincache
-          key: v3-test-${{ runner.os }}-${{ hashFiles('go.mod', 'tools.go') }}
-          restore-keys: |
-            v3-test-${{ runner.os }}-
-
-      - run: scripts/test
-
-      - name: Report code coverage
-        env:
-          COVERALLS_TOKEN: ${{ secrets.COVERALLS_TOKEN }}
-        if: env.COVERALLS_TOKEN
-        run: |
-          scripts/cover
-          .gobincache/goveralls -coverprofile=cover.out -service=GitHub
+    uses: ./.github/workflows/test.yml
 
   # Docker Hub only stores a single description per repository (not one per
   # tag/version), so there's nothing to key this off besides "a release
-  # happened" -- same gating as goreleaser below. Runs independently of it
-  # (no shared artifacts) so a goreleaser failure doesn't block the README
-  # from being kept current.
+  # happened". Runs independently of the goreleaser job (no shared artifacts)
+  # so a goreleaser failure doesn't block the README from being kept current.
   #
   # Pushes a short, version-agnostic overview rendered from
   # README.dockerhub.tmpl.md rather than the full README.md: Docker Hub has
@@ -61,7 +24,6 @@ jobs:
   # version inline.
   dockerhub-readme:
     needs: test
-    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: 'ubuntu-latest'
     timeout-minutes: 5
     steps:
@@ -90,10 +52,9 @@ jobs:
   # Only version tags are published: SLSA provenance requires a versioned,
   # reproducible release, and GoReleaser's --snapshot mode (what would be
   # needed to publish from a bare main-branch commit) explicitly disables
-  # all publishing. main pushes only run the `test` job above.
+  # all publishing.
   goreleaser:
     needs: test
-    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: 'ubuntu-latest'
     timeout-minutes: 30
     outputs:

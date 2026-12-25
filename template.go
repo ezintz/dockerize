@@ -3,12 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
-	"net/url"
+	urlpkg "net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"text/template"
 
 	"github.com/Masterminds/sprig/v3"
@@ -43,7 +42,7 @@ func isTrue(s string) bool {
 	return b
 }
 
-func jsonQuery(jsonObj string, query string) (interface{}, error) {
+func jsonQuery(jsonObj string, query string) (any, error) {
 	parser, err := gojq.NewStringQuery(jsonObj)
 	if err != nil {
 		return nil, err
@@ -61,7 +60,7 @@ func readFile(fileName string) (string, error) {
 
 func processTemplatePaths(cfg templateConfig, paths []string) error {
 	for _, srcdst := range paths {
-		src, dst, _ := strings.Cut(srcdst, ":")
+		src, dst := parseTemplatePaths(srcdst)
 		fi, err := os.Stat(src)
 		if err == nil {
 			if fi.IsDir() {
@@ -86,7 +85,7 @@ func processTemplate(cfg templateConfig, src, dst string) error {
 		Funcs(sprig.TxtFuncMap()).
 		Funcs(template.FuncMap{
 			"exists":    exists,
-			"parseUrl":  url.Parse,
+			"parseUrl":  urlpkg.Parse,
 			"isTrue":    isTrue,
 			"jsonQuery": jsonQuery,
 			"readFile":  readFile,
@@ -140,12 +139,11 @@ func processTemplateDir(cfg templateConfig, src, dst string) error {
 	return nil
 }
 
-func createDestFile(src, dst string, noOverwrite bool) (*os.File, error) { //nolint:revive // TODO.
+func createDestFile(src, dst string, noOverwrite bool) (*os.File, error) { //nolint:revive,nolintlint // TODO.
 	like, err := os.Stat(src)
 	if err != nil {
 		return nil, err
 	}
-	likeSys, ok := like.Sys().(*syscall.Stat_t)
 
 	openFlags := os.O_RDWR | os.O_CREATE | os.O_TRUNC
 	if noOverwrite {
@@ -156,12 +154,11 @@ func createDestFile(src, dst string, noOverwrite bool) (*os.File, error) { //nol
 	if err != nil {
 		return nil, err
 	}
-	if ok {
-		err = file.Chown(int(likeSys.Uid), int(likeSys.Gid))
-		if err != nil && !os.IsPermission(err) {
-			warnIfFail(file.Close)
-			return nil, err
-		}
+
+	err = osChownFrom(dst, like)
+	if err != nil {
+		warnIfFail(file.Close)
+		return nil, err
 	}
 	return file, nil
 }
@@ -174,7 +171,6 @@ func ensureDestDir(src, dst string) error {
 	if !like.IsDir() {
 		return fmt.Errorf("%w: %s", errNotADirectory, src)
 	}
-	likeSys, ok := like.Sys().(*syscall.Stat_t)
 
 	fi, err := os.Stat(dst)
 	switch {
@@ -187,11 +183,8 @@ func ensureDestDir(src, dst string) error {
 	}
 
 	err = os.Mkdir(dst, like.Mode())
-	if err == nil && ok {
-		err = os.Chown(dst, int(likeSys.Uid), int(likeSys.Gid))
-		if os.IsPermission(err) {
-			err = nil
-		}
+	if err != nil {
+		return err
 	}
-	return err
+	return osChownFrom(dst, like)
 }

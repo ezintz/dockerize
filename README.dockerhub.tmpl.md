@@ -1,5 +1,6 @@
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+
 **Table of Contents**
 
 - [dockerize](#dockerize)
@@ -14,7 +15,7 @@
 
 Utility to simplify running applications in docker containers: renders config file templates
 from environment variables, tails log files to stdout/stderr, and waits for dependent services
-(TCP/HTTP/AMQP/file/unix) before starting your app's entrypoint. Also ships a hardened
+(TCP/HTTP/AMQP/MySQL/file/unix) before starting your app's entrypoint. Also ships a hardened
 [Chainguard](https://www.chainguard.dev/chainguard-images)-based image, including a build that
 runs in Go's FIPS 140-3 mode (`-chainguard-fips`).
 
@@ -31,17 +32,17 @@ ENTRYPOINT dockerize ...
 
 ## Image variants
 
-| Tag suffix          | Base                        | Notes                                              |
-|----------------------|------------------------------|-----------------------------------------------------|
-| *(none)*             | Alpine                       | default; has a shell and package manager            |
-| `-chainguard`        | `cgr.dev/chainguard/static`  | hardened, no shell, `linux/amd64` + `linux/arm64` only |
-| `-chainguard-fips`   | `cgr.dev/chainguard/static`  | same base; links Go Cryptographic Module v1.26.0 ([CMVP #5581](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5581)) in FIPS 140-3 mode. The image itself is not FIPS-validated: [details](https://github.com/ezintz/dockerize/blob/__TAG__/README.md#fips-140-3-mode-builds) |
+| Tag suffix         | Base                        | Notes                                                                                                                                                                                                                                                                                                             |
+| ------------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _(none)_           | Alpine                      | default; has a shell and package manager                                                                                                                                                                                                                                                                          |
+| `-chainguard`      | `cgr.dev/chainguard/static` | hardened, no shell, `linux/amd64` + `linux/arm64` only                                                                                                                                                                                                                                                            |
+| `-chainguard-fips` | `cgr.dev/chainguard/static` | same base; links Go Cryptographic Module v1.26.0 ([CMVP #5581](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5581)) in FIPS 140-3 mode. The image itself is not FIPS-validated: [details](https://github.com/ezintz/dockerize/blob/__TAG__/README.md#fips-140-3-mode-builds) |
 
 ## Core concepts
 
 - **Templates** -- render config files from Go `text/template` + Sprig funcs using container env vars
 - **Tail** -- forward arbitrary log files to stdout/stderr so `docker logs` picks them up
-- **Wait** -- block startup until dependent services (tcp/http/amqp/file/unix) are reachable
+- **Wait** -- block startup until dependent services (tcp/http/amqp/mysql/file/unix) are reachable
 
 Also published to [GHCR](https://ghcr.io/ezintz/dockerize) (source of truth for image
 provenance/SLSA attestations) and built from the [GitHub repo](https://github.com/ezintz/dockerize).
