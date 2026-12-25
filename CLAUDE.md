@@ -16,7 +16,7 @@ mise install                   # installs the linters and formatters pinned in m
 mise run ci                    # full CI check: formatting drift, tests with -race, all linters
 mise run fmt                   # format Go, YAML, TOML and Markdown files
 mise run lint                  # actionlint, hadolint, prettier, taplo, yamlfmt, golangci-lint
-goreleaser release --snapshot --clean --skip=sign  # local dry-run of the full release (binaries, SBOMs, Docker images; needs syft)
+goreleaser release --snapshot --clean --skip=sign  # local dry-run of the full release (binaries, SBOMs, Docker images; needs syft and QEMU)
 goreleaser check               # validate .goreleaser.yaml
 
 go test ./...                  # run all tests directly
@@ -41,7 +41,8 @@ GitHub Release, and builds three container image variants (`Dockerfile` = Alpine
 the same base with a FIPS 140-3 mode binary, tagged with a `-chainguard-fips` suffix)
 pushed to both Docker Hub and GHCR, with SLSA3 image provenance attached to the GHCR copies via
 `slsa-framework/slsa-github-generator`. `test.yml` runs on pull requests and main, and
-`ci-cd.yml` calls it before a release. The binary has no version set at link time: `-version` prints
+`ci-cd.yml` calls it before a release. `grype.yml` scans the three images, freshly built on pull
+requests and main and as published every day, and does not gate releases. The binary has no version set at link time: `-version` prints
 the git tag that Go stamps into the build, so the release checkout must be clean and have its tags.
 The path of `ci-cd.yml` is part of the cosign certificate identity of every release, so renaming it
 breaks verification for users who pin that identity. Nothing is published outside of tagged
