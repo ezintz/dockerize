@@ -9,9 +9,9 @@
 Utility to simplify running applications in docker containers.
 
 **About this fork:**
-This is a fork of [powerman/dockerize](https://github.com/powerman/dockerize),
-the community-maintained replacement for the
-[original repo](https://github.com/jwilder/dockerize).
+Fork of [powerman/dockerize](https://github.com/powerman/dockerize),
+which is based on the original [jwilder/dockerize](https://github.com/jwilder/dockerize)
+and has been developed separately since 2018.
 It follows powerman/dockerize and adds signed releases with SLSA provenance and SBOMs,
 [Chainguard-based images](#chainguard-hardened-image),
 [FIPS 140-3 mode builds](#fips-140-3-mode-builds)
