@@ -22,8 +22,8 @@ jobs:
           api="repos/$GITHUB_REPOSITORY"
           tag=$(gh api "$api/git/ref/tags/$GITHUB_REF_NAME" --jq '.object | select(.type == "tag").sha')
           [ -n "$tag" ] || fail "$GITHUB_REF_NAME is not an annotated tag"
-          signed=$(gh api "$api/git/tags/$tag" --jq '.verification.verified and .object.sha == env.GITHUB_SHA')
-          [ "$signed" = true ] || fail "GitHub cannot verify the signature of $GITHUB_REF_NAME"
+          signed=$(gh api "$api/git/tags/$tag" --jq '.verification.verified and .object.sha == env.GITHUB_SHA and .tag == env.GITHUB_REF_NAME')
+          [ "$signed" = true ] || fail "GitHub cannot verify the signature of $GITHUB_REF_NAME, or it is for another tag or commit"
           position=$(gh api "$api/compare/main...$GITHUB_SHA" --jq .status)
           [[ "$position" = identical || "$position" = behind ]] || fail "$GITHUB_SHA is not on main"
 

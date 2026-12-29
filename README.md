@@ -581,8 +581,11 @@ Thanks to both, and to everyone who contributed to these projects.
 
 ## License
 
-dockerize is licensed under the [Mozilla Public License 2.0](LICENSE).
-It contains code of jwilder/dockerize and powerman/dockerize, which remains available
+This Source Code Form is subject to the terms of the [Mozilla Public License, v. 2.0](LICENSE).
+If a copy of the MPL was not distributed with this file, You can obtain one at
+<https://mozilla.org/MPL/2.0/>.
+
+dockerize contains code of jwilder/dockerize and powerman/dockerize, which remains available
 under the [MIT license](LICENSE.MIT) with the copyright notices of its authors.
 Releases up to and including v0.19.1 are entirely under the MIT license.
 

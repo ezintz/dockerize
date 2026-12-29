@@ -13,3 +13,9 @@ for example `fix: close the file after an error`. CI checks this. Single commits
 as you like.
 
 Your contribution is under the [license of the project](../LICENSE).
+
+## Releasing
+
+Only the maintainer releases. A release starts from a signed, annotated tag such as `v1.2.3`
+(`git tag -s`) on a commit that is already on `main`. A tag made on GitHub's release page is not
+signed, so CI refuses it. Delete a refused tag before creating it again.
