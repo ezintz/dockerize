@@ -187,6 +187,10 @@ run = 'gotestsum -- -race -timeout=60s ./...'
 description = 'Test the scripts that sign and check release tags'
 run = 'scripts/test-release.sh'
 
+[tasks.'test:publish']
+description = 'Test the scripts that verify a release and move the latest image tags'
+run = 'scripts/test-publish.sh'
+
 [tasks.'cover:go:total']
 description = 'Show Go test coverage total'
 depends = 'cover:go:generate'

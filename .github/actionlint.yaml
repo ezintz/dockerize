@@ -1,0 +1,5 @@
+paths:
+  .github/workflows/ci-cd.yml:
+    ignore:
+      # A newer option of GitHub that actionlint does not know yet.
+      - 'unexpected key "queue" for "concurrency" section'

@@ -19,8 +19,6 @@ cat >"$GIT_CONFIG_GLOBAL" <<EOF
 [url "$tmp/elsewhere"]
   pushInsteadOf = https://github.com/example/app.git
 EOF
-export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.$tmp/server.insteadOf
-export GIT_CONFIG_VALUE_0=https://github.com/example/app.git
 for key in release other; do
   ssh-keygen -q -t ed25519 -N '' -C '' -f "$tmp/$key"
   ssh-add -q "$tmp/$key"
@@ -38,6 +36,11 @@ case "$1 $2" in
   api\ *) jq -r "${4:-.}" "$ANSWERS/$(tr -c 'a-zA-Z0-9\n' _ <<<"$2")" ;;
   *) exit 1 ;;
 esac
+EOF
+# Leads the address on GitHub to the local repository.
+cat >"$tmp/bin/git" <<EOF
+#!/bin/sh
+exec "$(command -v git)" -c "url.$tmp/server.insteadOf=https://github.com/example/app.git" "\$@"
 EOF
 # The retries of release-pr.sh wait half a minute.
 printf '#!/bin/sh\n' >"$tmp/bin/sleep"
@@ -123,6 +126,8 @@ answer repos/Example/App <<<'{"full_name": "example/app"}'
 git init -q --bare "$tmp/elsewhere"
 # Another spelling of the name and somebody else's repository in the environment must not matter.
 sign=(env GH_HOST=ghe.example.com GIT_DIR="$tmp/elsewhere"
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$tmp/elsewhere.pushInsteadOf"
+  GIT_CONFIG_VALUE_0=https://github.com/example/app.git
   GIT_CONFIG_PARAMETERS="'url.$tmp/elsewhere.pushInsteadOf'='https://github.com/example/app.git'" "$here/sign-release" Example/App)
 # shellcheck disable=SC2329 # called through accepts and refuses
 yes_to() { "$@" <<<y; }

@@ -1,0 +1,191 @@
+name: Build
+
+# Builds and attests a release. Both are in this reusable workflow, apart from the workflow that calls
+# it, because SLSA Build Level 3 asks for that. Its path is part of every attestation: people name it
+# in "--signer-workflow", so it must not be renamed.
+on:
+  workflow_call:
+    secrets:
+      DOCKERHUB_ACCESS_TOKEN:
+        required: false
+    outputs:
+      checksums:
+        description: The content of checksums.txt
+        value: ${{ jobs.goreleaser.outputs.checksums }}
+
+permissions: {}
+
+env:
+  GHCR_IMAGE: ghcr.io/${{ github.repository }}
+  # "off" is for a trial in another repository. Any other value fails without a login.
+  DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB != 'off' && 'docker.io/ezintz/dockerize' || '' }}
+
+jobs:
+  # Runs code of this project and its dependencies, so it must not be able to sign anything.
+  goreleaser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # to create the draft
+      packages: write # to push to GHCR
+    outputs:
+      checksums: ${{ steps.result.outputs.checksums }}
+      images: ${{ steps.result.outputs.images }}
+      ghcr-images: ${{ steps.result.outputs.ghcr-images }}
+    steps:
+      # The caller checks this too, but this job can also be repeated alone.
+      - name: Never build a published version again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .tag_name 2>&1); then
+            echo "::error::$GITHUB_REF_NAME is already published"
+            exit 1
+          fi
+          grep -q 'HTTP 404' <<<"$out" || { echo "::error::Cannot tell whether it is published: $out"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # A cache written by another run could smuggle altered build output
+          # into the published binaries.
+          cache: false
+
+      # The Alpine image runs apk for every platform; amd64 also runs 386.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          # The emulator is privileged and runs during the build, so it must
+          # not change unnoticed. Dependabot does not update this version.
+          image: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm,arm64,ppc64le,riscv64,s390x
+          # A cache written by another run could replace the pinned image.
+          cache-image: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_IMAGE != ''
+        env:
+          TOKEN: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+        run: docker login -u "${{ vars.DOCKERHUB_USERNAME }}" --password-stdin <<<"$TOKEN"
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.7
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Hand over what was built
+        id: result
+        run: |
+          {
+            echo 'checksums<<END_OF_FILE'
+            cat dist/checksums.txt
+            echo END_OF_FILE
+            # "<digest>  <image>:<tag>", one line per variant and registry
+            images=$(jq -cRn '[inputs | capture("^(?<digest>[0-9a-f]{64})  (?<name>.+):(?<tag>[^:/]+)$")]' dist/digests.txt)
+            echo "images=$images"
+            echo "ghcr-images=$(jq -c 'map(select(.name | startswith("ghcr.io/")))' <<<"$images")"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # Only from GHCR: "verify" makes sure that Docker Hub has the same digests.
+  scan:
+    name: Scan ${{ matrix.image.tag }}
+    needs: goreleaser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.goreleaser.outputs.ghcr-images) }}
+    steps:
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+
+      - id: grype
+        uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          # Same version as in grype.yml. Dependabot does not update it.
+          grype-version: v0.124.0
+
+      - name: Scan the image
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+          IMAGE: ${{ matrix.image.name }}@sha256:${{ matrix.image.digest }}
+        run: |
+          platforms=$(docker buildx imagetools inspect --raw "$IMAGE" | jq -r '
+            .manifests[].platform | select(.os != "unknown") | [.os, .architecture, .variant // empty] | join("/")')
+          [ -n "$platforms" ] || { echo "::error::$IMAGE has no platforms"; exit 1; }
+          failed=0
+          for platform in $platforms; do
+            echo "== $platform"
+            "$GRYPE" "registry:$IMAGE" --platform "$platform" --only-fixed --fail-on high || failed=1
+          done
+          exit "$failed"
+
+  # The next two can sign, so they run no code of this project and take only digests from the build.
+  attest-files:
+    needs: [goreleaser, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - env:
+          CHECKSUMS: ${{ needs.goreleaser.outputs.checksums }}
+        run: printf '%s\n' "$CHECKSUMS" > "$RUNNER_TEMP/checksums.txt"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/checksums.txt
+
+  attest-images:
+    name: Attest ${{ matrix.image.name }}:${{ matrix.image.tag }}
+    needs: [goreleaser, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      attestations: write
+      packages: write # to store the attestation next to the image
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.goreleaser.outputs.images) }}
+    steps:
+      - name: Log in to Docker Hub
+        if: startsWith(matrix.image.name, 'docker.io/')
+        env:
+          TOKEN: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+        run: docker login -u "${{ vars.DOCKERHUB_USERNAME }}" --password-stdin <<<"$TOKEN"
+
+      - name: Log in to GHCR
+        if: startsWith(matrix.image.name, 'ghcr.io/')
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ matrix.image.name }}
+          subject-digest: sha256:${{ matrix.image.digest }}
+          push-to-registry: true
+          # GitHub keeps these records only for organizations.
+          create-storage-record: false

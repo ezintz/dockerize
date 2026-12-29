@@ -12,9 +12,7 @@ fail() {
 # These would lead gh to another server, or git to another repository than the clone below.
 export GH_HOST=github.com
 unset GIT_NAMESPACE
-for name in $(git rev-parse --local-env-vars); do
-  [ "$name" = GIT_CONFIG_COUNT ] || unset "$name" # The test sets this one.
-done
+for name in $(git rev-parse --local-env-vars); do unset "$name"; done
 
 REPO=$(gh api "repos/${1:-ezintz/dockerize}" --jq .full_name)
 export REPO
