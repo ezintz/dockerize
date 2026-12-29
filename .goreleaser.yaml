@@ -109,6 +109,13 @@ archives:
 # simplification -- call it out in the release notes/README.
 checksum:
   name_template: "checksums.txt"
+  extra_files:
+    - glob: ./LICENSE
+
+# Binaries are published without an archive, so the license goes next to them.
+release:
+  extra_files:
+    - glob: ./LICENSE
 
 # The archives above are plain binaries, which GoReleaser does not count as
 # archives: `artifacts: archive` matches nothing and silently ships no SBOM.
@@ -141,6 +148,8 @@ dockers_v2:
     ids:
       - dockerize
     dockerfile: Dockerfile
+    extra_files:
+      - LICENSE
     images:
       - docker.io/ezintz/dockerize
       - ghcr.io/ezintz/dockerize
@@ -174,6 +183,8 @@ dockers_v2:
     ids:
       - dockerize
     dockerfile: Dockerfile.chainguard
+    extra_files:
+      - LICENSE
     images:
       - docker.io/ezintz/dockerize
       - ghcr.io/ezintz/dockerize
@@ -199,6 +210,8 @@ dockers_v2:
     ids:
       - dockerize-fips
     dockerfile: Dockerfile.chainguard
+    extra_files:
+      - LICENSE
     images:
       - docker.io/ezintz/dockerize
       - ghcr.io/ezintz/dockerize

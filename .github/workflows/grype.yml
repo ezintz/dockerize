@@ -69,6 +69,7 @@ jobs:
         run: |
           context="$RUNNER_TEMP/image"
           mkdir -p "$context/linux/amd64"
+          cp LICENSE "$context/"
           goreleaser build --snapshot --single-target --id "$BUILD_ID" --output "$context/linux/amd64/dockerize"
           docker build --platform linux/amd64 --file "$DOCKERFILE" --tag dockerize:scan "$context"
 

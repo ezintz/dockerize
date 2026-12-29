@@ -187,6 +187,7 @@ Both approaches will automatically use correct binary for your platform
 without any manual platform detection.
 
 The Alpine image contains the package updates that Alpine had published when the image was built.
+Images released after v0.19.1 contain the license at `/usr/share/licenses/dockerize/LICENSE`.
 
 Images are published to both Docker Hub (`ezintz/dockerize`) and
 [GHCR](https://ghcr.io) (`ghcr.io/ezintz/dockerize`); GHCR is the source of truth for
