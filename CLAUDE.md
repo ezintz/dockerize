@@ -58,7 +58,8 @@ Only then is the draft published, which makes it immutable, and `scripts/promote
   renaming either breaks verification.
 - Everything that a repeated run does must be safe after publication: it verifies again and finishes
   what is missing, but never builds a published version again.
-- A new binary or image variant also goes into the expected list in `scripts/verify-release.sh`.
+- A new binary or image variant also goes into the expected list in `scripts/verify-release.sh`, and the
+  platforms of an image into the scan in `build.yml`.
 - The repository variable `DOCKERHUB=off` leaves out Docker Hub, for a trial in another repository.
 
 `test.yml` runs on pull requests and main, and `ci-cd.yml` calls it before a release. Besides `mise
