@@ -33,8 +33,6 @@ golangci-lint = '2.15'
 gotestsum = 'latest'
 
 #--- Release
-# A highly customizable Changelog Generator that follows Conventional Commit specifications.
-git-cliff = 'latest'
 # GitHub's official command line tool.
 gh = 'latest'
 
@@ -183,6 +181,14 @@ run = 'GOOS=windows go test -c -o /dev/null ./...'
 description = 'Run Go tests for a whole project'
 run = 'gotestsum -- -race -timeout=60s ./...'
 
+[tasks.'test:release']
+description = 'Test the scripts that sign and check release tags'
+run = 'scripts/test-release.sh'
+
+[tasks.'test:publish']
+description = 'Test the scripts that verify a release and move the latest image tags'
+run = 'scripts/test-publish.sh'
+
 [tasks.'cover:go:total']
 description = 'Show Go test coverage total'
 depends = 'cover:go:generate'
@@ -193,11 +199,6 @@ description = 'Show Go test coverage in a browser'
 depends = 'cover:go:generate'
 env.TMPDIR = "{{ get_env(name='BROWSER_TMPDIR', default=get_env(name='TMPDIR', default='/tmp')) }}"
 run = 'go tool cover -html={{vars.cover}}'
-
-[tasks.'changelog:skip-commit']
-description = 'Add commit hash to .cliffignore to exclude from CHANGELOG'
-usage = 'arg "<commit>" help="Git revision (e.g. HEAD or a1b2c4d)"'
-run = 'git rev-parse --verify "${usage_commit}" >> .cliffignore'
 
 [tasks.'cover:go:generate']
 hide = true

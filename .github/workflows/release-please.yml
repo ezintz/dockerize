@@ -1,0 +1,22 @@
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Two runs at once fail on the shared branch. GitHub drops all waiting runs but the newest, which
+    # sees every commit anyway.
+    concurrency: release-please
+    permissions:
+      contents: write # to push the branch of the release pull request
+      issues: write # to create its labels
+      pull-requests: write
+    steps:
+      # It never tags or publishes ("skip-github-release"): the maintainer signs the tag.
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4

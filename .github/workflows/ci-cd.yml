@@ -7,15 +7,222 @@ on:
 permissions:
   contents: read
 
+# A release is a draft until everything is verified. After publication its files and its tag cannot change.
+# A repeated run builds a new draft before publication, and afterwards only verifies it and finishes what is missing.
 jobs:
 
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # to find the release pull request
+    outputs:
+      published: ${{ steps.release.outputs.published }}
+      pull-request: ${{ steps.check.outputs.pull-request }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Accept only the signed tag of a merged release pull request
+        id: check
+        env:
+          RELEASE_SIGNING_KEY: ${{ vars.RELEASE_SIGNING_KEY }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF_TYPE" = tag ] || fail "$GITHUB_REF is not a tag"
+          scripts/check-tag.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+          version=$(jq -er '."."' .release-please-manifest.json)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || fail "The manifest says $version"
+          number=$(scripts/release-pr.sh "$GITHUB_SHA")
+          object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)
+          verified=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq .verification.verified)
+          [ "$verified" = true ] || fail "GitHub does not show $GITHUB_REF_NAME as verified"
+          echo "pull-request=$number" >> "$GITHUB_OUTPUT"
+
+      # A repeated run must not build a published version again, only finish what is missing.
+      - name: See whether the version is published
+        id: release
+        run: |
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .draft 2>&1); then
+            [ "$out" = false ] || { echo "::error::Unexpected answer: $out"; exit 1; }
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif grep -q 'HTTP 404' <<<"$out"; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Cannot tell whether $GITHUB_REF_NAME is published: $out"
+            exit 1
+          fi
+
   test:
+    needs: tag
+    if: needs.tag.outputs.published == 'false'
     uses: ./.github/workflows/test.yml
+
+  build:
+    needs: test
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    secrets:
+      # Empty here: the jobs that name the environment "release" get its value. Only v* tags reach it.
+      DOCKERHUB_ACCESS_TOKEN: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+
+  # In this workflow and not in build.yml, because its path is in the certificate of every signature
+  # since v0.18.0, and people check for it. Runs no code of this project, because it can sign.
+  sign-checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # to add files to the draft
+      id-token: write # to sign without a key of our own
+    steps:
+      # cosign v3 dropped the options that write checksums.txt.pem and checksums.txt.sig.
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.6
+
+      - name: Sign checksums.txt and add the signature to the draft
+        env:
+          CHECKSUMS: ${{ needs.build.outputs.checksums }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "$CHECKSUMS" > checksums.txt
+          cosign sign-blob --yes --output-certificate checksums.txt.pem --output-signature checksums.txt.sig checksums.txt
+          gh release upload "$GITHUB_REF_NAME" checksums.txt.pem checksums.txt.sig --clobber --repo "$GITHUB_REPOSITORY"
+
+  # Also when an earlier attempt published the version and the jobs before this one were skipped: that
+  # attempt may have failed because of what it published.
+  verify:
+    needs: [tag, build, sign-checksums]
+    if: ${{ !cancelled() && needs.tag.result == 'success' && (needs.tag.outputs.published == 'true' || needs.sign-checksums.result == 'success') }}
+    runs-on: ubuntu-latest
+    environment: {name: release, deployment: false}
+    timeout-minutes: 15
+    permissions:
+      contents: write # GitHub shows drafts only to those who may change them
+      packages: read
+      attestations: read
+    outputs:
+      files: ${{ steps.verify.outputs.files }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.6
+
+      - name: Log in to Docker Hub # it limits what others may read
+        if: vars.DOCKERHUB != 'off'
+        env:
+          TOKEN: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+        run: docker login -u "$DOCKERHUB_USERNAME" --password-stdin <<<"$TOKEN"
+
+      - name: Verify the files and the images
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.sha }}
+          PUBLISHED: ${{ needs.tag.outputs.published }}
+          SCANNED: ${{ needs.build.outputs.images }} # empty if an earlier attempt published the version
+          IMAGES: ghcr.io/${{ github.repository }} ${{ vars.DOCKERHUB != 'off' && 'docker.io/ezintz/dockerize' || '' }}
+        run: |
+          [ "$PUBLISHED" = true ] || [ -n "$SCANNED" ] || { echo "::error::Nothing says which images were scanned"; exit 1; }
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          mkdir "$RUNNER_TEMP/release" && cd "$RUNNER_TEMP/release"
+          files=$("$GITHUB_WORKSPACE/scripts/verify-release.sh" "$GITHUB_REF_NAME")
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: [tag, verify]
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: {group: latest, queue: max} # two at once could both think they are the newest
+    permissions:
+      contents: write
+      pull-requests: read # to see whether the version was given up
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Publish the verified draft, unless an earlier attempt did
+        env:
+          VERIFIED: ${{ needs.verify.outputs.files }}
+          PULL_REQUEST: ${{ needs.tag.outputs.pull-request }}
+        run: |
+          newest=$(scripts/newest.sh "$GITHUB_REF_NAME")
+          case $GITHUB_REF_NAME in *-rc.*) candidate=true ;; *) candidate=false ;; esac
+          unchanged() {
+            files=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"')
+            [ "$(LC_ALL=C sort <<<"$files" | sha256sum | cut -d' ' -f1)" = "$VERIFIED" ] ||
+              { echo "::error::The files are not the ones that were verified"; exit 1; }
+          }
+          unchanged
+          draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)
+          if [ "$draft" = true ]; then
+            # "finish" sets this label after publication, so on a draft it means that the version was given up.
+            labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/labels" --jq '.[].name')
+            if grep -qx 'autorelease: tagged' <<<"$labels"; then
+              echo "::error::$GITHUB_REF_NAME was given up: pull request $PULL_REQUEST has the label \"autorelease: tagged\""
+              exit 1
+            fi
+            gh release edit "$GITHUB_REF_NAME" --draft=false --tag "$GITHUB_REF_NAME" --verify-tag --latest="$newest" --prerelease="$candidate"
+            unchanged # GitHub cannot compare and publish in one step
+          fi
+
+      - name: See that nobody can change it
+        run: |
+          state=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isImmutable --jq '"\(.isDraft) \(.isImmutable)"')
+          [ "$state" = 'false true' ] || { echo "::error::Not published, or not immutable: $state"; exit 1; }
+
+  latest:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: {name: release, deployment: false}
+    timeout-minutes: 10
+    concurrency: {group: latest, queue: max} # without "max", a second waiting run replaces the first
+    permissions:
+      contents: read
+      packages: write
+      attestations: read # to verify digests.txt against GitHub's record of the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to Docker Hub
+        if: vars.DOCKERHUB != 'off'
+        env:
+          TOKEN: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+        run: docker login -u "$DOCKERHUB_USERNAME" --password-stdin <<<"$TOKEN"
+
+      - name: Log in to GHCR
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+
+      - run: scripts/promote-images.sh "$GITHUB_REF_NAME"
 
   # Docker Hub only stores a single description per repository (not one per
   # tag/version), so there's nothing to key this off besides "a release
-  # happened". Runs independently of the goreleaser job (no shared artifacts)
-  # so a goreleaser failure doesn't block the README from being kept current.
+  # happened". Runs only after publication, because the text
+  # names the new version.
   #
   # Pushes a short, version-agnostic overview rendered from
   # README.dockerhub.tmpl.md rather than the full README.md: Docker Hub has
@@ -23,15 +230,27 @@ jobs:
   # exact tag being released instead of going stale or trying to cover every
   # version inline.
   dockerhub-readme:
-    needs: test
-    runs-on: 'ubuntu-latest'
+    needs: latest
+    if: ${{ !cancelled() && needs.latest.result == 'success' && vars.DOCKERHUB != 'off' }}
+    runs-on: ubuntu-latest
+    environment: {name: release, deployment: false}
     timeout-minutes: 5
+    concurrency: {group: latest, queue: max}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # Asked again, because this job can be repeated alone long after the release.
+      - id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          newest=$(scripts/newest.sh "$GITHUB_REF_NAME")
+          echo "newest=$newest" >> "$GITHUB_OUTPUT"
+
       - name: Render Docker Hub description
+        if: steps.newest.outputs.newest == 'true'
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -42,196 +261,48 @@ jobs:
             README.dockerhub.tmpl.md > /tmp/dockerhub-readme.md
 
       - uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
+        if: steps.newest.outputs.newest == 'true'
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+          # Not the token of the other jobs, because this one can also delete images.
+          password: ${{ secrets.DOCKERHUB_DESCRIPTION_TOKEN }}
           repository: ezintz/dockerize
           readme-filepath: /tmp/dockerhub-readme.md
           short-description: Utility to simplify running applications in docker containers.
 
-  # Only version tags are published: SLSA provenance requires a versioned,
-  # reproducible release, and GoReleaser's --snapshot mode (what would be
-  # needed to publish from a bare main-branch commit) explicitly disables
-  # all publishing.
-  goreleaser:
-    needs: test
-    runs-on: 'ubuntu-latest'
-    timeout-minutes: 30
-    outputs:
-      hashes: ${{ steps.binary.outputs.hashes }}
-      alpine-image: ${{ steps.alpine-image.outputs.name }}
-      alpine-digest: ${{ steps.alpine-image.outputs.digest }}
-      chainguard-image: ${{ steps.chainguard-image.outputs.name }}
-      chainguard-digest: ${{ steps.chainguard-image.outputs.digest }}
-      chainguard-fips-image: ${{ steps.chainguard-fips-image.outputs.name }}
-      chainguard-fips-digest: ${{ steps.chainguard-fips-image.outputs.digest }}
+  # Release Please proposes nothing new while the merged pull request is "pending".
+  finish:
+    needs: [tag, latest, dockerhub-readme]
+    if: ${{ !cancelled() && needs.latest.result == 'success' && (needs.dockerhub-readme.result == 'success' || vars.DOCKERHUB == 'off') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: write # to create the GitHub release and upload assets
-      id-token: write # to sign with cosign (keyless/OIDC)
-      packages: write # to push to GHCR
+      issues: write
+      pull-requests: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          # A cache written by another run could smuggle altered build output
-          # into the published binaries.
-          cache: false
-
-      # The Alpine image runs apk for every platform; amd64 also runs 386.
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          # This job can publish and sign, so the privileged emulator image must
-          # not change unnoticed. Dependabot does not update this version.
-          image: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
-          platforms: arm,arm64,ppc64le,riscv64,s390x
-          # A cache written by another run could replace the pinned image.
-          cache-image: false
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # DOCKERHUB_USERNAME is a plain (non-secret) repository variable, not a
-      # GitHub secret: it's already public (same value hardcoded in the
-      # docker.io image refs below and in the README), and registering it as
-      # a secret makes GitHub Actions mask every occurrence of it in this
-      # job's output -- including inside the ghcr.io/ezintz/... image name
-      # strings extracted from GoReleaser's artifact JSON below, which
-      # silently drops the alpine/chainguard/chainguard-fips image job
-      # outputs and breaks the SLSA container-provenance jobs downstream.
-      - name: Log in to Docker Hub
-        run: echo "${{ secrets.DOCKERHUB_ACCESS_TOKEN }}" | docker login -u "${{ vars.DOCKERHUB_USERNAME }}" --password-stdin
-
-      - name: Log in to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-
-      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-      # cosign v3 dropped the --output-certificate/--output-signature flags that
-      # .goreleaser.yaml uses to produce the published checksums.txt.pem/.sig.
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-        with:
-          cosign-release: v2.6.6
-
-      - name: Run GoReleaser
-        id: goreleaser
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          version: v2.20.7
-          args: release --clean
+      - name: Mark the pull request as released
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          COSIGN_EXPERIMENTAL: '1'
-
-      - name: Generate binary hashes
-        id: binary
-        env:
-          ARTIFACTS: ${{ steps.goreleaser.outputs.artifacts }}
+          GH_TOKEN: ${{ github.token }}
+          LABELS: repos/${{ github.repository }}/issues/${{ needs.tag.outputs.pull-request }}/labels
         run: |
-          set -euo pipefail
-          checksum_file=$(echo "$ARTIFACTS" | jq -r '.[] | select(.type=="Checksum") | .path')
-          echo "hashes=$(cat "$checksum_file" | base64 -w0)" >> "$GITHUB_OUTPUT"
+          gh api "$LABELS" -f 'labels[]=autorelease: tagged' --silent
+          names=$(gh api "$LABELS" --jq '.[].name')
+          if grep -qx 'autorelease: pending' <<<"$names"; then
+            gh api -X DELETE "$LABELS/autorelease:%20pending" --silent
+          fi
 
-      # dockers_v2 pushes each (image, tag) as a single multi-platform manifest
-      # already -- one "Docker Image" artifact per tag, digest in .extra.Digest.
-      # Filter to ghcr.io (our provenance-attested registry) and the versioned
-      # tag (excluding the floating "latest"/"latest-chainguard" tags) so
-      # provenance is pinned to an immutable reference.
-      - name: Alpine image digest
-        id: alpine-image
-        env:
-          ARTIFACTS: ${{ steps.goreleaser.outputs.artifacts }}
-        run: |
-          set -euo pipefail
-          image_and_digest=$(echo "$ARTIFACTS" | jq -r '
-            .[] | select(.type=="Docker Image" and .extra.ID=="dockerize-alpine")
-                | select(.name | startswith("ghcr.io"))
-                | select(.name | contains(":latest") | not)
-                | "\(.name)@\(.extra.Digest)"' | head -n1)
-          echo "name=$(echo "$image_and_digest" | cut -d'@' -f1 | cut -d':' -f1)" >> "$GITHUB_OUTPUT"
-          echo "digest=$(echo "$image_and_digest" | cut -d'@' -f2)" >> "$GITHUB_OUTPUT"
-
-      - name: Chainguard image digest
-        id: chainguard-image
-        env:
-          ARTIFACTS: ${{ steps.goreleaser.outputs.artifacts }}
-        run: |
-          set -euo pipefail
-          image_and_digest=$(echo "$ARTIFACTS" | jq -r '
-            .[] | select(.type=="Docker Image" and .extra.ID=="dockerize-chainguard")
-                | select(.name | startswith("ghcr.io"))
-                | select(.name | contains(":latest") | not)
-                | "\(.name)@\(.extra.Digest)"' | head -n1)
-          echo "name=$(echo "$image_and_digest" | cut -d'@' -f1 | cut -d':' -f1)" >> "$GITHUB_OUTPUT"
-          echo "digest=$(echo "$image_and_digest" | cut -d'@' -f2)" >> "$GITHUB_OUTPUT"
-
-      - name: Chainguard FIPS image digest
-        id: chainguard-fips-image
-        env:
-          ARTIFACTS: ${{ steps.goreleaser.outputs.artifacts }}
-        run: |
-          set -euo pipefail
-          image_and_digest=$(echo "$ARTIFACTS" | jq -r '
-            .[] | select(.type=="Docker Image" and .extra.ID=="dockerize-chainguard-fips")
-                | select(.name | startswith("ghcr.io"))
-                | select(.name | contains(":latest") | not)
-                | "\(.name)@\(.extra.Digest)"' | head -n1)
-          echo "name=$(echo "$image_and_digest" | cut -d'@' -f1 | cut -d':' -f1)" >> "$GITHUB_OUTPUT"
-          echo "digest=$(echo "$image_and_digest" | cut -d'@' -f2)" >> "$GITHUB_OUTPUT"
-
-  # slsa-verifier only accepts provenance from a builder referenced as @vX.Y.Z,
-  # so slsa-github-generator must not be pinned to a commit SHA.
-  binary-provenance:
-    needs: goreleaser
+  # For the commits that were merged in the meantime.
+  propose:
+    needs: finish
+    if: ${{ !cancelled() && needs.finish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: release-please # shared with release-please.yml
     permissions:
-      actions: read # to read the workflow path
-      id-token: write # to sign the provenance
-      contents: write # to add assets to the release
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
-    with:
-      base64-subjects: ${{ needs.goreleaser.outputs.hashes }}
-      upload-assets: true
-
-  alpine-image-provenance:
-    needs: goreleaser
-    permissions:
-      actions: read
-      id-token: write
-      packages: write
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
-    with:
-      image: ${{ needs.goreleaser.outputs.alpine-image }}
-      digest: ${{ needs.goreleaser.outputs.alpine-digest }}
-      registry-username: ${{ github.actor }}
-    secrets:
-      registry-password: ${{ secrets.GITHUB_TOKEN }}
-
-  chainguard-image-provenance:
-    needs: goreleaser
-    permissions:
-      actions: read
-      id-token: write
-      packages: write
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
-    with:
-      image: ${{ needs.goreleaser.outputs.chainguard-image }}
-      digest: ${{ needs.goreleaser.outputs.chainguard-digest }}
-      registry-username: ${{ github.actor }}
-    secrets:
-      registry-password: ${{ secrets.GITHUB_TOKEN }}
-
-  chainguard-fips-image-provenance:
-    needs: goreleaser
-    permissions:
-      actions: read
-      id-token: write
-      packages: write
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
-    with:
-      image: ${{ needs.goreleaser.outputs.chainguard-fips-image }}
-      digest: ${{ needs.goreleaser.outputs.chainguard-fips-digest }}
-      registry-username: ${{ github.actor }}
-    secrets:
-      registry-password: ${{ secrets.GITHUB_TOKEN }}
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          target-branch: main

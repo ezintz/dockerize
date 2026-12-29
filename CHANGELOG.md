@@ -1,8 +1,15 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+The versions from 0.19.2 on that stand above 0.25.5 are releases of ezintz/dockerize.
+Its earlier releases are described only in its
+[GitHub Releases](https://github.com/ezintz/dockerize/releases).
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+From 0.25.5 down, the version numbers are those of
+[powerman/dockerize](https://github.com/powerman/dockerize), and up to 0.6.1 those of
+[jwilder/dockerize](https://github.com/jwilder/dockerize), on which it is based.
+All of these changes are part of ezintz/dockerize.
+
+The format of the older entries is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.25.5] - 2026-12-11

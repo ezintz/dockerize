@@ -69,8 +69,8 @@ jobs:
         run: |
           context="$RUNNER_TEMP/image"
           mkdir -p "$context/linux/amd64"
-          cp LICENSE "$context/"
           goreleaser build --snapshot --single-target --id "$BUILD_ID" --output "$context/linux/amd64/dockerize"
+          cp LICENSE THIRD_PARTY_NOTICES "$context/"
           docker build --platform linux/amd64 --file "$DOCKERFILE" --tag dockerize:scan "$context"
 
       - id: grype
@@ -89,7 +89,6 @@ jobs:
             --output table --output sarif=grype.sarif
 
       # The token of a pull request from a fork cannot write security events.
-      # `head.repo.fork` would not tell: this repository is a fork itself.
       - name: Upload the results to code scanning
         if: >-
           !cancelled() && steps.scan.outcome != 'skipped' &&

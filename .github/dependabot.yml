@@ -17,8 +17,9 @@ updates:
       interval: 'daily'
     cooldown:
       default-days: 7
+    # These end up in what users get. Release Please proposes no release for a chore.
     commit-message:
-      prefix: 'chore(deps):'
+      prefix: 'fix(deps):'
     groups:
       go-modules:
         patterns: ['*']
@@ -27,7 +28,7 @@ updates:
     schedule:
       interval: 'daily'
     commit-message:
-      prefix: 'chore(deps):'
+      prefix: 'fix(deps):'
     groups:
       base-images:
         patterns: ['*']

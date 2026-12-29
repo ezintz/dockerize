@@ -2,9 +2,15 @@ version: 2
 
 project_name: dockerize
 
+git:
+  # The notes of a finished version list everything since the last finished one.
+  ignore_tags:
+    - '{{ if not (contains (envOrDefault "GITHUB_REF_NAME" "") "-rc.") }}v*-rc.*{{ end }}'
+
 before:
   hooks:
     - go mod tidy
+    - sh -c './scripts/third-party-notices.sh > THIRD_PARTY_NOTICES'
 
 builds:
   - id: dockerize
@@ -103,19 +109,22 @@ archives:
       {{- else if eq .Arch "riscv64" }}riscv64
       {{- end }}
 
-# NOTE: this replaces the old per-binary `dockerize-$OS-$ARCH.sha256` files
-# with a single aggregate checksums.txt (GoReleaser's default shape). SLSA
-# provenance now covers integrity verification too, so this is a deliberate
-# simplification -- call it out in the release notes/README.
 checksum:
   name_template: "checksums.txt"
   extra_files:
     - glob: ./LICENSE
+    - glob: ./THIRD_PARTY_NOTICES
 
-# Binaries are published without an archive, so the license goes next to them.
+# Binaries are published without an archive, so the licenses go next to them. digests.txt names the
+# images that belong to the release, because tags in a registry can be moved.
 release:
+  # Published by ci-cd.yml once everything is signed and verified: an immutable release takes no more files.
+  draft: true
+  replace_existing_draft: true
   extra_files:
     - glob: ./LICENSE
+    - glob: ./THIRD_PARTY_NOTICES
+    - glob: ./dist/digests.txt
 
 # The archives above are plain binaries, which GoReleaser does not count as
 # archives: `artifacts: archive` matches nothing and silently ships no SBOM.
@@ -127,22 +136,9 @@ sboms:
     documents:
       - "{{ .ArtifactName }}.sbom.json"
 
-# Keyless cosign signing (Sigstore OIDC, no key material to manage) of the
-# checksums file -- every binary is covered since it's hashed in there.
-signs:
-  - cmd: cosign
-    env:
-      - COSIGN_EXPERIMENTAL=1
-    certificate: "${artifact}.pem"
-    args:
-      - sign-blob
-      - --output-certificate=${certificate}
-      - --output-signature=${signature}
-      - ${artifact}
-      - --yes
-    artifacts: checksum
-    output: true
+# checksums.txt is signed by ci-cd.yml, because this build runs project code and must not be able to sign.
 
+# ci-cd.yml moves the "latest" tags after publication. The two variables serve trials elsewhere.
 dockers_v2:
   - id: dockerize-alpine
     ids:
@@ -150,12 +146,12 @@ dockers_v2:
     dockerfile: Dockerfile
     extra_files:
       - LICENSE
+      - THIRD_PARTY_NOTICES
     images:
-      - docker.io/ezintz/dockerize
-      - ghcr.io/ezintz/dockerize
+      - '{{ envOrDefault "DOCKERHUB_IMAGE" "docker.io/ezintz/dockerize" }}'
+      - '{{ envOrDefault "GHCR_IMAGE" "ghcr.io/ezintz/dockerize" }}'
     tags:
       - "{{ .Version }}"
-      - "{{ if not .IsNightly }}latest{{ end }}"
     platforms:
       - linux/amd64
       - linux/386
@@ -185,12 +181,12 @@ dockers_v2:
     dockerfile: Dockerfile.chainguard
     extra_files:
       - LICENSE
+      - THIRD_PARTY_NOTICES
     images:
-      - docker.io/ezintz/dockerize
-      - ghcr.io/ezintz/dockerize
+      - '{{ envOrDefault "DOCKERHUB_IMAGE" "docker.io/ezintz/dockerize" }}'
+      - '{{ envOrDefault "GHCR_IMAGE" "ghcr.io/ezintz/dockerize" }}'
     tags:
       - "{{ .Version }}-chainguard"
-      - "{{ if not .IsNightly }}latest-chainguard{{ end }}"
     # Chainguard only publishes amd64/arm64 for its base images.
     platforms:
       - linux/amd64
@@ -212,12 +208,12 @@ dockers_v2:
     dockerfile: Dockerfile.chainguard
     extra_files:
       - LICENSE
+      - THIRD_PARTY_NOTICES
     images:
-      - docker.io/ezintz/dockerize
-      - ghcr.io/ezintz/dockerize
+      - '{{ envOrDefault "DOCKERHUB_IMAGE" "docker.io/ezintz/dockerize" }}'
+      - '{{ envOrDefault "GHCR_IMAGE" "ghcr.io/ezintz/dockerize" }}'
     tags:
       - "{{ .Version }}-chainguard-fips"
-      - "{{ if not .IsNightly }}latest-chainguard-fips{{ end }}"
     platforms:
       - linux/amd64
       - linux/arm64
