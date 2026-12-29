@@ -35,10 +35,15 @@ uncommitted or untracked file. Commit before running it, or use plain `mise run`
 
 Pull request titles must be Conventional Commits (`type(scope): subject`); CI checks this.
 
-This is a fork of `powerman/dockerize`, whose `main` is merged in from time to time. Keep fork-only
-changes small and out of files upstream owns where possible. Upstream's own release automation
-(a release pull request created by `release.yml`) is deliberately absent: it needs secrets only
-upstream has. `cliff.toml` and `CHANGELOG.md` belong to it and are kept as upstream ships them.
+This project grew out of `jwilder/dockerize` and `powerman/dockerize` and is developed on its own.
+Do not merge `powerman/dockerize` releases. When one of its fixes matters here, take over that single
+change with `git cherry-pick -x`, which keeps its author and names the original commit.
+The copyright lines of both authors in `LICENSE` must stay. `CHANGELOG.md` is the history of
+powerman/dockerize up to v0.25.5 and gets no new entries; changes since then are described in the
+GitHub Releases. `cliff.toml` generated that file and is not used by any workflow.
+
+A clone that has fetched powerman/dockerize holds its `v0.19.x` tags, which are other commits than
+the releases here, so create and push release tags from a clone without them.
 
 The Go version is pinned twice, so bump both: `go.mod` (releases, govulncheck, and the native and
 QEMU test jobs) and `mise.lock` (the `mise run ci` job). Release images copy prebuilt binaries, so no
@@ -95,8 +100,8 @@ Tests: `main_test.go` (flag/pipeline behavior) and `init_test.go` use `github.co
 and `github.com/powerman/gotest`; fixtures for template/env-injection scenarios live in `testdata/`
 (`examples/` is user-facing sample material that no test reads). CLI tests run `main` in a subprocess via `testexec.Func`.
 
-**Backward-compat note:** this fork's template functions (from Sprig) intentionally diverge from
-upstream `jwilder/dockerize` — `default`, `contains`, `split`, `replace` behave differently and
+**Backward-compat note:** the template functions (from Sprig) intentionally diverge from
+the original `jwilder/dockerize` — `default`, `contains`, `split`, `replace` behave differently and
 `loop` was removed (use `untilStep`). See README's "Using Templates" section before changing
 template function wiring.
 

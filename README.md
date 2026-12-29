@@ -5,19 +5,13 @@
 [![Test](https://img.shields.io/github/actions/workflow/status/ezintz/dockerize/test.yml?label=test)](https://github.com/ezintz/dockerize/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/ezintz/dockerize?color=blue)](https://github.com/ezintz/dockerize/releases/latest)
 [![Docker Pulls](https://img.shields.io/docker/pulls/ezintz/dockerize?color=blue&logo=docker&logoColor=white)](https://hub.docker.com/r/ezintz/dockerize/tags)
+[![Sponsor](https://img.shields.io/badge/sponsor-ezintz-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ezintz)
 
 Utility to simplify running applications in docker containers.
 
-**About this fork:**
-Fork of [powerman/dockerize](https://github.com/powerman/dockerize),
-which is based on the original [jwilder/dockerize](https://github.com/jwilder/dockerize)
-and has been developed separately since 2018.
-It follows powerman/dockerize and adds signed releases with SLSA provenance and SBOMs,
-[Chainguard-based images](#chainguard-hardened-image),
-[FIPS 140-3 mode builds](#fips-140-3-mode-builds)
-and redaction of passwords in the URLs logged by `-wait`.
-Release numbers are independent of powerman/dockerize;
-[CHANGELOG.md](CHANGELOG.md) lists the changes and versions of powerman/dockerize.
+Releases are signed and come with SLSA provenance and SBOMs. Besides the Alpine image there are
+[Chainguard-based images](#chainguard-hardened-image) and
+[FIPS 140-3 mode builds](#fips-140-3-mode-builds).
 
 ## Table of Contents
 
@@ -39,6 +33,8 @@ Release numbers are independent of powerman/dockerize;
   - [Customizing exit codes](#customizing-exit-codes)
 - [Using Templates](#using-templates)
   - [jsonQuery](#jsonquery)
+- [Sponsoring](#sponsoring)
+- [Credits](#credits)
 
 ## Overview
 
@@ -558,3 +554,24 @@ With the following JSON in `.Env.SERVICES`
 
 the template expression `jsonQuery .Env.SERVICES "services.[1].port"`
 returns `9000`.
+
+## Sponsoring
+
+If dockerize is useful to you, you can support its maintenance through
+[GitHub Sponsors](https://github.com/sponsors/ezintz).
+Sponsorships go to [@ezintz](https://github.com/ezintz), who maintains this repository,
+and not to the authors named under [Credits](#credits).
+
+## Credits
+
+dockerize builds on the work of two projects, both under the MIT license:
+
+- [jwilder/dockerize](https://github.com/jwilder/dockerize) by Jason Wilder is the original
+  dockerize, started in 2014.
+- [powerman/dockerize](https://github.com/powerman/dockerize) by Alex Efros has developed it
+  further since 2018, among other things with the Sprig template functions and more `-wait` options.
+  This repository contains its changes up to v0.25.5.
+  [CHANGELOG.md](CHANGELOG.md) lists them under the version numbers of powerman/dockerize,
+  which are unrelated to the releases here.
+
+Thanks to both, and to everyone who contributed to these projects.

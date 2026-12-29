@@ -7,6 +7,7 @@
   - [Quick start](#quick-start)
   - [Image variants](#image-variants)
   - [Core concepts](#core-concepts)
+  - [Credits](#credits)
   - [Notable releases](#notable-releases)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
@@ -46,6 +47,12 @@ ENTRYPOINT dockerize ...
 
 Also published to [GHCR](https://ghcr.io/ezintz/dockerize) (source of truth for image
 provenance/SLSA attestations) and built from the [GitHub repo](https://github.com/ezintz/dockerize).
+
+## Credits
+
+dockerize builds on [jwilder/dockerize](https://github.com/jwilder/dockerize) by Jason Wilder and
+[powerman/dockerize](https://github.com/powerman/dockerize) by Alex Efros. To support the maintenance
+of these images, see [GitHub Sponsors](https://github.com/sponsors/ezintz).
 
 ## Notable releases
 

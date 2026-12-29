@@ -88,7 +88,6 @@ jobs:
             --output table --output sarif=grype.sarif
 
       # The token of a pull request from a fork cannot write security events.
-      # `head.repo.fork` would not tell: this repository is a fork itself.
       - name: Upload the results to code scanning
         if: >-
           !cancelled() && steps.scan.outcome != 'skipped' &&

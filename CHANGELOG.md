@@ -1,6 +1,10 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+This file lists the changes of [powerman/dockerize](https://github.com/powerman/dockerize)
+up to its v0.25.5, all of which are part of ezintz/dockerize.
+The version numbers are those of powerman/dockerize.
+Releases of ezintz/dockerize are described in its
+[GitHub Releases](https://github.com/ezintz/dockerize/releases).
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
