@@ -157,6 +157,7 @@ jobs:
           VERIFIED: ${{ needs.verify.outputs.files }}
         run: |
           newest=$(scripts/newest.sh "$GITHUB_REF_NAME")
+          case $GITHUB_REF_NAME in *-rc.*) candidate=true ;; *) candidate=false ;; esac
           unchanged() {
             files=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"')
             [ "$(LC_ALL=C sort <<<"$files" | sha256sum | cut -d' ' -f1)" = "$VERIFIED" ] ||
@@ -165,7 +166,7 @@ jobs:
           unchanged
           draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)
           if [ "$draft" = true ]; then
-            gh release edit "$GITHUB_REF_NAME" --draft=false --tag "$GITHUB_REF_NAME" --verify-tag --latest="$newest"
+            gh release edit "$GITHUB_REF_NAME" --draft=false --tag "$GITHUB_REF_NAME" --verify-tag --latest="$newest" --prerelease="$candidate"
             unchanged # GitHub cannot compare and publish in one step
           fi
 

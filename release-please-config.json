@@ -5,6 +5,9 @@
   "include-component-in-tag": false,
   "ignore-pull-request-overrides": true,
   "skip-github-release": true,
+  "versioning": "prerelease",
+  "prerelease-type": "rc.1",
+  "prerelease": true,
   "packages": {
     ".": {
       "release-type": "go"

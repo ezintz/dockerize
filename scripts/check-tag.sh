@@ -9,7 +9,7 @@ fail() {
 }
 
 tag=$1 commit=$2 remote=${3:-origin}
-[[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "$tag is not a version"
+[[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]] || fail "$tag is not a version"
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || fail "$commit is not a full commit ID"
 [[ "${RELEASE_SIGNING_KEY:-}" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+$ ]] || fail "RELEASE_SIGNING_KEY is not one ssh-ed25519 key"
 

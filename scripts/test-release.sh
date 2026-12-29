@@ -90,7 +90,9 @@ accepts 'a tag signed with the release key' "$check" v1.2.3 "$commit"
 refuses 'a tag of another commit' 'is not for commit' "$check" v1.2.3 "$later"
 refuses 'a missing key' 'is not one ssh-ed25519 key' env RELEASE_SIGNING_KEY= "$check" v1.2.3 "$commit"
 refuses 'a tag that does not exist' "couldn't find remote ref" "$check" v9.9.9 "$commit"
-refuses 'a name that is no version' 'is not a version' "$check" v1.2.3-rc.1 "$commit"
+refuses 'a name that is no version' 'is not a version' "$check" v1.2.3-beta.1 "$commit"
+make_tag release v1.2.3-rc.1 "$commit"
+accepts 'a release candidate' "$check" v1.2.3-rc.1 "$commit"
 git push -q origin refs/tags/v1.2.3:refs/tags/v1.2.4
 refuses 'a signed tag under another name' 'signed under another name' "$check" v1.2.4 "$commit"
 make_tag other v1.2.5 "$commit"
@@ -121,7 +123,7 @@ refuses 'a commit after the merge' 'is not the merge' "$here/release-pr.sh" "$la
 rm "${ANSWERS:?}"/*
 refuses 'a commit GitHub gives no answer for' 'is not the merge' "$here/release-pr.sh" "$commit"
 
-git push -q origin --delete v1.2.3 v1.2.4 v1.2.5 v1.2.6 v1.2.7 v1.2.8
+git push -q origin --delete v1.2.3 v1.2.3-rc.1 v1.2.4 v1.2.5 v1.2.6 v1.2.7 v1.2.8
 answer repos/Example/App <<<'{"full_name": "example/app"}'
 git init -q --bare "$tmp/elsewhere"
 # Another spelling of the name and somebody else's repository in the environment must not matter.

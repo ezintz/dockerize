@@ -141,4 +141,13 @@ fresh && printf 'v1.2.3\nv1.2.10\n' >>"$STATE/published"
 accepts 'an older version than the newest' "${promote[@]}"
 result "$([ "$(latest ghcr.io '')" = none ] && echo true)" 'it moves nothing'
 
+fresh && printf 'v1.2.3-rc.1\n' >>"$STATE/published"
+accepts 'a release candidate' "$here/promote-images.sh" v1.2.3-rc.1
+result "$([ "$(latest ghcr.io '')" = none ] && echo true)" 'it moves nothing either'
+fresh && printf 'v1.2.3-rc.1\nv1.2.3\nv1.2.4-rc.1\n' >>"$STATE/published"
+accepts 'a finished version next to candidates' "${promote[@]}"
+result "$([ "$(latest ghcr.io '')" != none ] && echo true)" 'it moves the latest tags'
+fresh && echo v1.2.3-rc.1 >"$STATE/published"
+result "$([ "$("$here/newest.sh" v1.2.3-rc.1)" = false ] && echo true)" 'a candidate is not the newest without a finished version'
+
 exit "$failed"

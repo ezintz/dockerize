@@ -2,6 +2,11 @@ version: 2
 
 project_name: dockerize
 
+git:
+  # The notes of a finished version list everything since the last finished one.
+  ignore_tags:
+    - '{{ if not (contains (envOrDefault "GITHUB_REF_NAME" "") "-rc.") }}v*-rc.*{{ end }}'
+
 before:
   hooks:
     - go mod tidy
