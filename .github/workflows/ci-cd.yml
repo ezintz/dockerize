@@ -264,7 +264,8 @@ jobs:
         if: steps.newest.outputs.newest == 'true'
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
+          # Not the token of the other jobs, because this one can also delete images.
+          password: ${{ secrets.DOCKERHUB_DESCRIPTION_TOKEN }}
           repository: ezintz/dockerize
           readme-filepath: /tmp/dockerhub-readme.md
           short-description: Utility to simplify running applications in docker containers.

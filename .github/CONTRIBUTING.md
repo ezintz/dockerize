@@ -35,9 +35,14 @@ rule lets only administrators create `v*` tags, another one forbids everybody to
 them, and the variable `RELEASE_SIGNING_KEY` holds the public key, which is also a signing key of the
 maintainer on GitHub.
 
-The access token for Docker Hub is the secret `DOCKERHUB_ACCESS_TOKEN` of the environment `release`,
-which only `v*` tags can use. It needs the scope "Read, Write, Delete" to update the description there. It must not exist as a secret of the repository too, because a workflow
-on any branch could read it there.
+The environment `release`, which only `v*` tags can use, holds two access tokens for Docker Hub:
+
+- `DOCKERHUB_ACCESS_TOKEN` with the scope "Read & Write" pushes the images.
+- `DOCKERHUB_DESCRIPTION_TOKEN` with the scope "Read, Write, Delete" updates the description, which
+  needs that scope. Only the job that does this gets it, so the build cannot delete images.
+
+Neither may exist as a secret of the repository too, because a workflow on any branch could read it
+there.
 
 **Release candidates.** While `"prerelease"` is `true` in `release-please-config.json`, the proposed
 versions are candidates such as `v1.2.3-rc.1`. They become pre-releases and never move the `latest`
@@ -46,6 +51,7 @@ the last candidate, its commit message also needs the line `Release-As: 1.2.3`, 
 Please proposes nothing without a change.
 
 **Giving up a version.** A pushed tag cannot be deleted or moved, so a version whose tag cannot be
-released is skipped: cancel its run if one is still active and wait until it has stopped. Then replace the label `autorelease: pending` of its merged pull request with
-`autorelease: tagged` and merge the fix. The label also stops a repeated run from publishing it. Release Please then proposes the next version. Delete the
-draft release if there is one.
+released is skipped: cancel its run if one is still active and wait until it has stopped. Then
+replace the label `autorelease: pending` of its merged pull request with `autorelease: tagged` and
+merge the fix. The label also stops a repeated run from publishing it. Release Please then proposes
+the next version. Delete the draft release if there is one.
