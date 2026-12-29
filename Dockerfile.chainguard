@@ -5,6 +5,7 @@ FROM cgr.dev/chainguard/static:latest@sha256:9616212efb30553fb3426d2ce6dc82ff0c0
 LABEL org.opencontainers.image.source="https://github.com/ezintz/dockerize"
 
 ARG TARGETPLATFORM
+COPY LICENSE /usr/share/licenses/dockerize/LICENSE
 COPY $TARGETPLATFORM/dockerize /usr/local/bin/dockerize
 
 ENTRYPOINT ["/usr/local/bin/dockerize"]
