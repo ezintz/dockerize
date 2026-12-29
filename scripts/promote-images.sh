@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Points the "latest" tags to the images of a published release, unless a higher version is published.
+# Points the "latest" tags to the images of a published release, unless a higher version is published
+# or it is a release candidate.
 # Usage: GH_TOKEN=... GITHUB_REPOSITORY=owner/name promote-images.sh TAG
 set -euo pipefail
 
 tag=$1 version=${1#v}
 newest=$("$(dirname "$0")/newest.sh" "$tag")
 if [ "$newest" != true ]; then
-  echo "A higher version than $tag is published, so \"latest\" stays."
+  echo "$tag is a candidate or a higher version is published, so \"latest\" stays."
   exit
 fi
 
