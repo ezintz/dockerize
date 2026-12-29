@@ -18,8 +18,10 @@ mise run ci                    # full CI check: formatting drift, tests with -ra
 mise run test                  # tests only, via gotestsum with -race
 mise run fmt                   # format Go, YAML, TOML and Markdown files
 mise run lint                  # actionlint, hadolint, prettier, taplo, yamlfmt, golangci-lint, Windows test compile
+mise run test:release          # tests of the scripts that sign and check release tags
+mise run test:publish          # tests of the scripts that verify a release and move the latest tags
 mise run fix                   # apply go fix and golangci-lint automatic fixes
-goreleaser release --snapshot --clean --skip=sign  # local dry-run of the full release (binaries, SBOMs, Docker images; needs syft and QEMU)
+goreleaser release --snapshot --clean  # local dry-run of the full release (binaries, SBOMs, Docker images; needs syft and QEMU)
 goreleaser check               # validate .goreleaser.yaml
 
 go test ./...                  # run all tests directly
@@ -39,24 +41,35 @@ The Go version is pinned twice, so bump both: `go.mod` (releases, govulncheck, a
 QEMU test jobs) and `mise.lock` (the `mise run ci` job). Release images copy prebuilt binaries, so no
 Dockerfile holds a Go version.
 
-Releases (tag pushes matching `v*`) are built by [GoReleaser](https://goreleaser.com)
-(`.goreleaser.yaml`) via `.github/workflows/ci-cd.yml`: cross-compiles the 13 platform/arch
-binaries, publishes them + a SLSA3 provenance attestation + cosign-signed checksums + SBOMs to the
-GitHub Release, and builds three container image variants (`Dockerfile` = Alpine default,
-`Dockerfile.chainguard` = hardened Chainguard `static` base, tagged with a `-chainguard` suffix, and
-the same base with a FIPS 140-3 mode binary, tagged with a `-chainguard-fips` suffix)
-pushed to both Docker Hub and GHCR, with SLSA3 image provenance attached to the GHCR copies via
-`slsa-framework/slsa-github-generator`. `test.yml` runs on pull requests and main, and
-`ci-cd.yml` calls it before a release. Besides `mise run ci` it tests Linux arm64, Windows
-amd64/arm64 and, under QEMU, arm/v7, ppc64le, s390x and riscv64. There is no macOS runner, so Darwin
-is only cross-compiled in CI. `grype.yml` scans the three images, freshly built on pull
-requests and main and as published every day, and does not gate releases. Its matrix mirrors
-`dockers_v2` in `.goreleaser.yaml`, and it pins the same GoReleaser version as `ci-cd.yml`. The binary has no version set at link time: `-version` prints
-the git tag that Go stamps into the build, so the release checkout must be clean and have its tags.
-The path of `ci-cd.yml` is part of the cosign certificate identity of every release, so renaming it
-breaks verification for users who pin that identity. Nothing is published outside of tagged
-releases (GoReleaser's snapshot mode, the only way to build without a version tag, disables all
-publishing).
+Releases: Release Please (`release-please.yml`) keeps a pull request with the next version and the
+changelog. After its merge the maintainer runs `scripts/sign-release`, and the signed tag starts
+`ci-cd.yml`. That refuses any other tag, runs `test.yml`, and calls the reusable `build.yml`, where
+[GoReleaser](https://goreleaser.com) (`.goreleaser.yaml`) builds 13 binaries with SBOMs into a draft
+release and pushes three image variants to Docker Hub and GHCR: `Dockerfile` = Alpine default,
+`Dockerfile.chainguard` = hardened Chainguard `static` base (`-chainguard`), and the same base with a
+FIPS 140-3 mode binary (`-chainguard-fips`). Then the images are scanned, everything is attested with
+`actions/attest`, checksums.txt is signed with cosign, and `scripts/verify-release.sh` checks it all.
+Only then is the draft published, which makes it immutable, and `scripts/promote-images.sh` moves the
+`latest` image tags. Keep these properties:
+
+- A job that can sign or attest (`id-token: write`) runs no code of this project, and the job that
+  builds cannot sign. SLSA Build Level 3 rests on this and on `build.yml` being a reusable workflow.
+- People pin the paths of `ci-cd.yml` (cosign identity) and `build.yml` (`--signer-workflow`), so
+  renaming either breaks verification.
+- Everything that a repeated run does must be safe after publication: it verifies again and finishes
+  what is missing, but never builds a published version again.
+- A new binary or image variant also goes into the expected list in `scripts/verify-release.sh`.
+- The repository variable `DOCKERHUB=off` leaves out Docker Hub, for a trial in another repository.
+
+`test.yml` runs on pull requests and main, and `ci-cd.yml` calls it before a release. Besides `mise
+run ci` it tests Linux arm64, Windows amd64/arm64 and, under QEMU, arm/v7, ppc64le, s390x and
+riscv64. There is no macOS runner, so Darwin is only cross-compiled in CI. `grype.yml` scans the
+three images, freshly built on pull requests and main and as published every day; releases are
+scanned by `build.yml`. Its matrix mirrors `dockers_v2` in `.goreleaser.yaml`, and it pins the same
+GoReleaser and Grype versions as `build.yml`. The binary has no version set at link time: `-version`
+prints the git tag that Go stamps into the build, so the release checkout must be clean and have its
+tags. Nothing is published outside of tagged releases (GoReleaser's snapshot mode, the only way to
+build without a version tag, disables all publishing).
 
 ## Architecture
 
@@ -106,8 +119,6 @@ template function wiring.
   README.
 - Linting is strict (`.golangci.yml` enables most golangci-lint linters); existing `//nolint`
   comments always include a reason — follow that pattern rather than blanket-disabling a linter.
-- GitHub Actions are pinned to commit SHAs with the version in a trailing comment. The exception is
-  `slsa-framework/slsa-github-generator`: slsa-verifier rejects provenance from a builder that is
-  not referenced as `@vX.Y.Z`.
+- GitHub Actions are pinned to commit SHAs with the version in a trailing comment.
 - The table of contents in `README.md` is maintained by hand; the one in `README.dockerhub.tmpl.md`
   is generated by `npx doctoc README.dockerhub.tmpl.md`.

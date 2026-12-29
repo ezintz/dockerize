@@ -45,8 +45,9 @@ ENTRYPOINT dockerize ...
 - **Tail** -- forward arbitrary log files to stdout/stderr so `docker logs` picks them up
 - **Wait** -- block startup until dependent services (tcp/http/amqp/mysql/file/unix) are reachable
 
-Also published to [GHCR](https://ghcr.io/ezintz/dockerize) (source of truth for image
-provenance/SLSA attestations) and built from the [GitHub repo](https://github.com/ezintz/dockerize).
+Also published to [GHCR](https://ghcr.io/ezintz/dockerize) and built from the
+[GitHub repo](https://github.com/ezintz/dockerize). The images have signed provenance (SLSA Build
+Level 3): [how to verify it](https://github.com/ezintz/dockerize/blob/__TAG__/README.md#verifying-releases).
 
 ## Credits
 
@@ -65,6 +66,9 @@ To support [@ezintz](https://github.com/ezintz), who maintains these images, see
   this description (new image variant, new verification method, etc).
 -->
 
+- **[v0.19.2](https://github.com/ezintz/dockerize/blob/v0.19.2/README.md)** -- provenance is made
+  by GitHub's own attestations and is also stored on Docker Hub, and releases cannot be changed after
+  publication
 - **[v0.18.0](https://github.com/ezintz/dockerize/blob/v0.18.0/README.md)** -- added the
   Chainguard hardened image and the `-chainguard-fips` build. In this version that build runs in
   FIPS 140-3 mode but does not link a validated module version. Also migrated releases to

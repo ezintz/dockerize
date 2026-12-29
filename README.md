@@ -9,7 +9,7 @@
 
 Utility to simplify running applications in docker containers.
 
-Releases are signed and come with SLSA provenance and SBOMs. Besides the Alpine image there are
+Releases are signed, cannot be changed after publication, and come with SLSA provenance and SBOMs. Besides the Alpine image there are
 [Chainguard-based images](#chainguard-hardened-image) and
 [FIPS 140-3 mode builds](#fips-140-3-mode-builds).
 
@@ -17,7 +17,7 @@ Releases are signed and come with SLSA provenance and SBOMs. Besides the Alpine 
 
 - [Overview](#overview)
 - [Installation](#installation)
-  - [Verifying releases (SLSA provenance & cosign)](#verifying-releases-slsa-provenance--cosign)
+  - [Verifying releases](#verifying-releases)
   - [Docker Installation](#docker-installation)
   - [Chainguard hardened image](#chainguard-hardened-image)
   - [FIPS 140-3 mode builds](#fips-140-3-mode-builds)
@@ -122,35 +122,66 @@ then you can use `wget`:
 wget -O - https://github.com/ezintz/dockerize/releases/download/v0.18.0/dockerize-linux-x86_64 | install /dev/stdin /usr/local/bin/dockerize
 ```
 
-### Verifying releases (SLSA provenance & cosign)
+### Verifying releases
 
-Starting with v0.18.0, every release is built by [GoReleaser](https://goreleaser.com) in
-GitHub Actions and ships with:
+Every release is built by [GoReleaser](https://goreleaser.com) in GitHub Actions and has:
 
-- a single `checksums.txt` covering all binaries (replaces the old per-binary `.sha256` files),
-- a [SLSA level 3](https://slsa.dev) provenance attestation for the release binaries,
-- a cosign keyless signature (Sigstore) over `checksums.txt`,
-- an SBOM per binary (`*.sbom.json`; releases up to and including v0.18.0 have none), and
-- SLSA3 provenance attached as an OCI attestation on the container images (see below).
+- `checksums.txt`, which covers all binaries and SBOMs, with a keyless [cosign](https://docs.sigstore.dev) signature,
+- an SBOM per binary (`*.sbom.json`; v0.18.0 has none), and
+- signed provenance for the binaries and the container images, which says from which commit and by
+  which workflow they were built. It meets [SLSA Build Level 3](https://slsa.dev/spec/v1.1/levels).
 
-Verify a downloaded binary against its checksum and provenance with
-[`slsa-verifier`](https://github.com/slsa-framework/slsa-verifier):
+Releases after v0.19.1 are also [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases):
+nobody can change their files or move their tag. Their tags are signed by the maintainer.
+
+Verify a downloaded binary with the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify dockerize-linux-x86_64 --repo ezintz/dockerize \
+  --signer-workflow ezintz/dockerize/.github/workflows/build.yml
+```
+
+Images work the same way, on Docker Hub and on GHCR. With `--bundle-from-oci` the provenance comes
+from the registry instead of GitHub:
+
+```sh
+gh attestation verify oci://docker.io/ezintz/dockerize:0.19.2 --repo ezintz/dockerize \
+  --signer-workflow ezintz/dockerize/.github/workflows/build.yml --bundle-from-oci
+```
+
+Or verify the signature of `checksums.txt`, which works for every release since v0.18.0:
+
+```sh
+cosign verify-blob checksums.txt \
+  --signature checksums.txt.sig --certificate checksums.txt.pem \
+  --certificate-identity-regexp '^https://github\.com/ezintz/dockerize/\.github/workflows/ci-cd\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+<details>
+<summary>Provenance of v0.18.0 to v0.19.1</summary>
+
+These releases were attested by the SLSA GitHub generator, and their images only on GHCR.
+Verify a binary with [`slsa-verifier`](https://github.com/slsa-framework/slsa-verifier):
 
 ```sh
 slsa-verifier verify-artifact dockerize-linux-x86_64 \
   --provenance-path multiple.intoto.jsonl \
   --source-uri github.com/ezintz/dockerize \
-  --source-tag v0.18.0
+  --source-tag v0.19.1
 ```
 
-Or verify the checksum file's cosign signature directly:
+and an image with cosign:
 
 ```sh
-cosign verify-blob checksums.txt \
-  --signature checksums.txt.sig --certificate checksums.txt.pem \
-  --certificate-identity-regexp 'https://github.com/ezintz/dockerize' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify-attestation --type slsaprovenance \
+  --certificate-identity-regexp '^https://github\.com/slsa-framework/slsa-github-generator/\.github/workflows/generator_container_slsa3\.yml@refs/tags/v[0-9.]+$' \
+  --certificate-github-workflow-repository ezintz/dockerize \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/ezintz/dockerize:0.19.1
 ```
+
+</details>
 
 ### Docker Installation
 
@@ -187,18 +218,8 @@ The Alpine image contains the package updates that Alpine had published when the
 Images released after v0.19.1 contain the licenses in `/usr/share/licenses/dockerize/`.
 
 Images are published to both Docker Hub (`ezintz/dockerize`) and
-[GHCR](https://ghcr.io) (`ghcr.io/ezintz/dockerize`); GHCR is the source of truth for
-image provenance/attestations:
-
-```sh
-docker pull ghcr.io/ezintz/dockerize:latest
-# the identity is the SLSA generator's workflow, which signs on behalf of this repository
-cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp '^https://github\.com/slsa-framework/slsa-github-generator/\.github/workflows/generator_container_slsa3\.yml@refs/tags/v[0-9.]+$' \
-  --certificate-github-workflow-repository ezintz/dockerize \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/ezintz/dockerize:latest
-```
+[GHCR](https://ghcr.io) (`ghcr.io/ezintz/dockerize`), with the same digests.
+See [Verifying releases](#verifying-releases) for their provenance.
 
 ### Chainguard hardened image
 
@@ -210,11 +231,6 @@ by digest. It's tagged with a `-chainguard` suffix and published for
 
 ```sh
 docker pull ghcr.io/ezintz/dockerize:latest-chainguard
-cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp '^https://github\.com/slsa-framework/slsa-github-generator/\.github/workflows/generator_container_slsa3\.yml@refs/tags/v[0-9.]+$' \
-  --certificate-github-workflow-repository ezintz/dockerize \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/ezintz/dockerize:latest-chainguard
 ```
 
 Because the base image has no shell or package manager, it isn't a suitable `FROM` base for

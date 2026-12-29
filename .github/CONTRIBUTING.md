@@ -16,6 +16,21 @@ Your contribution is under the [license of the project](../LICENSE).
 
 ## Releasing
 
-Only the maintainer releases. A release starts from a signed, annotated tag such as `v1.2.3`
-(`git tag -s`) on a commit that is already on `main`. A tag made on GitHub's release page is not
-signed, so CI refuses it. Delete a refused tag before creating it again.
+Only the maintainer releases:
+
+1. Release Please keeps a pull request with the next version and the changelog. Merge it.
+2. Run `scripts/sign-release`. It shows the version and the commit, signs the tag with your SSH key
+   and pushes it. A tag made in any other way is refused by CI.
+3. The workflow "Release" builds, scans, attests and verifies everything and publishes it last. If it
+   fails, repeat the failed jobs. Repeating is safe at any time.
+
+**Release candidates.** While `"prerelease"` is `true` in `release-please-config.json`, the proposed
+versions are candidates such as `v1.2.3-rc.1`. They become pre-releases and never move the `latest`
+tags. To finish a version, merge a pull request that sets it to `false`. If nothing was fixed since
+the last candidate, its commit message also needs the line `Release-As: 1.2.3`, because Release
+Please proposes nothing without a change.
+
+**Giving up a version.** A pushed tag cannot be deleted or moved, so a version whose tag cannot be
+released is skipped: replace the label `autorelease: pending` of its merged pull request with
+`autorelease: tagged` and merge the fix. Release Please then proposes the next version. Delete the
+draft release if there is one.
