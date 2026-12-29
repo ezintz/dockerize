@@ -1,10 +1,12 @@
 package main
 
 import (
+	"math/rand/v2"
 	"net"
 	"os"
 	"runtime"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,6 +51,32 @@ func (c *checkC) NoErrListen(v net.Listener, err error) net.Listener {
 	return v
 }
 
+// The port is free between its choice and its use, so something else can still take it. By default,
+// systems give connections ports from 32768 or higher, which makes that unlikely for these. The
+// random start makes it unlikely that two test runs at the same time choose the same one.
+const (
+	firstTestPort = 20000
+	testPorts     = 10000
+)
+
+var lastTestPort atomic.Uint32
+
+// UnusedAddr returns a local TCP address where nothing listens, a different one for each call.
+func (c *checkC) UnusedAddr() string {
+	c.Helper()
+	for range testPorts {
+		port := firstTestPort + int(lastTestPort.Add(1)%testPorts)
+		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+		ln, err := (&net.ListenConfig{}).Listen(c.Context(), "tcp", addr)
+		if err == nil {
+			c.Must(c.Nil(ln.Close()))
+			return addr
+		}
+	}
+	c.Fatal("no unused port")
+	return ""
+}
+
 func (c *checkC) FileURI(path string) string {
 	c.Helper()
 	u, err := fileuri.FromFilePath(path)
@@ -65,6 +93,7 @@ func (c *checkC) TempPath() string {
 }
 
 func TestMain(m *testing.M) {
+	lastTestPort.Store(rand.Uint32N(testPorts))
 	if os.Getenv("GO_WANT_HELPER_PROCESS") == "" { // don't do this again in subprocess
 		// Vars for use in testdata/ templates.
 		os.Setenv("A", "10")

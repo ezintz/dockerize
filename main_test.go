@@ -272,7 +272,7 @@ func TestWaitList(tt *testing.T) {
 	tt.Parallel()
 	t := checkT(tt)
 
-	var logn, filen, fileURI, unixn string
+	var logn, filen, fileURI, unixn, addrTCP, addrTCP4 string
 	if os.Getenv("GO_WANT_HELPER_PROCESS") == "" { // don't do this again in subprocess
 		logf := t.NoErrFile(os.CreateTemp(t.TempDir(), "gotest"))
 		logn = logf.Name()
@@ -281,17 +281,14 @@ func TestWaitList(tt *testing.T) {
 		filen = t.TempPath()
 		fileURI = t.FileURI(filen)
 		unixn = t.TempPath()
+		addrTCP, addrTCP4 = t.UnusedAddr(), t.UnusedAddr()
 	}
 
-	lnTCP := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0"))
-	t.Nil(lnTCP.Close())
-	lnTCP4 := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0"))
-	t.Nil(lnTCP4.Close())
 	mux := http.NewServeMux()
 	ts := httptest.NewUnstartedServer(mux)
 	t.Cleanup(ts.Close)
 
-	waitListStr := "tcp://" + lnTCP.Addr().String() + " tcp4://" + lnTCP4.Addr().String()
+	waitListStr := "tcp://" + addrTCP + " tcp4://" + addrTCP4
 	if !isWindows {
 		waitListStr += " unix://" + unixn
 	}
@@ -319,9 +316,9 @@ func TestWaitList(tt *testing.T) {
 		lnUnix := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "unix", unixn))
 		defer lnUnix.Close()
 	}
-	lnTCP = t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp", lnTCP.Addr().String()))
+	lnTCP := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp", addrTCP))
 	t.Cleanup(func() { lnTCP.Close() })
-	lnTCP4 = t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp4", lnTCP4.Addr().String()))
+	lnTCP4 := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp4", addrTCP4))
 	t.Cleanup(func() { lnTCP4.Close() })
 	var callOK bool
 	mux.HandleFunc("/redirect", func(w http.ResponseWriter, r *http.Request) {
@@ -345,7 +342,7 @@ func TestSmoke1(tt *testing.T) {
 	tt.Parallel()
 	t := checkT(tt)
 
-	var logn, filen, fileURI, unixn string
+	var logn, filen, fileURI, unixn, addrTCP, addrTCP4 string
 	if os.Getenv("GO_WANT_HELPER_PROCESS") == "" { // don't do this again in subprocess
 		logf := t.NoErrFile(os.CreateTemp(t.TempDir(), "gotest"))
 		logn = logf.Name()
@@ -354,12 +351,9 @@ func TestSmoke1(tt *testing.T) {
 		filen = t.TempPath()
 		fileURI = t.FileURI(filen)
 		unixn = t.TempPath()
+		addrTCP, addrTCP4 = t.UnusedAddr(), t.UnusedAddr()
 	}
 
-	lnTCP := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0"))
-	t.Nil(lnTCP.Close())
-	lnTCP4 := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0"))
-	t.Nil(lnTCP4.Close())
 	mux := http.NewServeMux()
 	ts := httptest.NewUnstartedServer(mux)
 	t.Cleanup(ts.Close)
@@ -369,8 +363,8 @@ func TestSmoke1(tt *testing.T) {
 		"-template", "testdata/src1.tmpl",
 		"-no-overwrite",
 		"-wait", fileURI,
-		"-wait", "tcp://" + lnTCP.Addr().String(),
-		"-wait", "tcp4://" + lnTCP4.Addr().String(),
+		"-wait", "tcp://" + addrTCP,
+		"-wait", "tcp4://" + addrTCP4,
 		"-wait", "http://" + ts.Listener.Addr().String() + "/redirect",
 		"-timeout", testSecond.String(),
 		"-wait-retry-interval", (testSecond / 10).String(),
@@ -392,9 +386,9 @@ func TestSmoke1(tt *testing.T) {
 		lnUnix := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "unix", unixn))
 		defer lnUnix.Close()
 	}
-	lnTCP = t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp", lnTCP.Addr().String()))
+	lnTCP := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp", addrTCP))
 	t.Cleanup(func() { lnTCP.Close() })
-	lnTCP4 = t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp4", lnTCP4.Addr().String()))
+	lnTCP4 := t.NoErrListen((&net.ListenConfig{}).Listen(t.Context(), "tcp4", addrTCP4))
 	t.Cleanup(func() { lnTCP4.Close() })
 	var callOK bool
 	mux.HandleFunc("/redirect", func(w http.ResponseWriter, r *http.Request) {
