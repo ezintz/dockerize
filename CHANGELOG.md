@@ -12,6 +12,18 @@ All of these changes are part of ezintz/dockerize.
 The format of the older entries is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.2-rc.1](https://github.com/ezintz/dockerize/compare/v0.19.1...v0.19.2-rc.1) (2026-12-29)
+
+
+### Features
+
+* make dockerize its own project, with signed release tags ([#8](https://github.com/ezintz/dockerize/issues/8)) ([ea56dc1](https://github.com/ezintz/dockerize/commit/ea56dc1c8102417afc54e9b5706f587d36ab832e))
+
+
+### Bug Fixes
+
+* do not print passwords of -wait URLs with an unsupported scheme ([6d3bdef](https://github.com/ezintz/dockerize/commit/6d3bdef4db7887c99bd409643c1572839bc51d5f))
+
 ## [0.25.5] - 2026-12-11
 
 ### 🔔 Changed
