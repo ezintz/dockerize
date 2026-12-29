@@ -51,8 +51,10 @@ provenance/SLSA attestations) and built from the [GitHub repo](https://github.co
 ## Credits
 
 dockerize builds on [jwilder/dockerize](https://github.com/jwilder/dockerize) by Jason Wilder and
-[powerman/dockerize](https://github.com/powerman/dockerize) by Alex Efros. To support the maintenance
-of these images, see [GitHub Sponsors](https://github.com/sponsors/ezintz).
+[powerman/dockerize](https://github.com/powerman/dockerize) by Alex Efros.
+
+To support [@ezintz](https://github.com/ezintz), who maintains these images, see
+[GitHub Sponsors](https://github.com/sponsors/ezintz).
 
 ## Notable releases
 

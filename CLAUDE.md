@@ -39,11 +39,12 @@ This project grew out of `jwilder/dockerize` and `powerman/dockerize` and is dev
 Do not merge `powerman/dockerize` releases. When one of its fixes matters here, take over that single
 change with `git cherry-pick -x`, which keeps its author and names the original commit.
 The copyright lines of both authors in `LICENSE` must stay. `CHANGELOG.md` is the history of
-powerman/dockerize up to v0.25.5 and gets no new entries; changes since then are described in the
+both projects up to powerman/dockerize v0.25.5 and gets no new entries; later changes are described in the
 GitHub Releases. `cliff.toml` generated that file and is not used by any workflow.
 
-A clone that has fetched powerman/dockerize holds its `v0.19.x` tags, which are other commits than
-the releases here, so create and push release tags from a clone without them.
+powerman/dockerize uses the same version numbers for other commits: v0.16.3 and everything after it,
+including numbers not yet released here. Create and push release tags only from a clone that has never
+fetched its tags, and never use `git push --tags`. Fetch a fix with `git fetch --no-tags`.
 
 The Go version is pinned twice, so bump both: `go.mod` (releases, govulncheck, and the native and
 QEMU test jobs) and `mise.lock` (the `mise run ci` job). Release images copy prebuilt binaries, so no

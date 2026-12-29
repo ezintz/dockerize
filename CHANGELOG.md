@@ -1,8 +1,9 @@
 # Changelog
 
 This file lists the changes of [powerman/dockerize](https://github.com/powerman/dockerize)
-up to its v0.25.5, all of which are part of ezintz/dockerize.
-The version numbers are those of powerman/dockerize.
+up to its v0.25.5, including those of [jwilder/dockerize](https://github.com/jwilder/dockerize)
+up to v0.6.1, on which it is based. All of them are part of ezintz/dockerize.
+The version numbers are those of these two projects.
 Releases of ezintz/dockerize are described in its
 [GitHub Releases](https://github.com/ezintz/dockerize/releases).
 

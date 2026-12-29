@@ -571,7 +571,8 @@ dockerize builds on the work of two projects, both under the MIT license:
 - [powerman/dockerize](https://github.com/powerman/dockerize) by Alex Efros has developed it
   further since 2018, among other things with the Sprig template functions and more `-wait` options.
   This repository contains its changes up to v0.25.5.
-  [CHANGELOG.md](CHANGELOG.md) lists them under the version numbers of powerman/dockerize,
-  which are unrelated to the releases here.
+
+[CHANGELOG.md](CHANGELOG.md) lists the changes of both under their own version numbers,
+which are unrelated to the releases here.
 
 Thanks to both, and to everyone who contributed to these projects.
