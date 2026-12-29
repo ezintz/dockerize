@@ -15,7 +15,7 @@ dependent services (tcp/http/amqp/mysql/file/unix) before starting the wrapped p
 mise trust && mise install     # once per checkout: tools pinned in mise.lock
 mise run                       # format, test and lint; the everyday check
 mise run ci                    # full CI check: formatting drift, tests with -race, all linters
-mise run test                  # tests only, via gotestsum with -race
+mise run test                  # tests only: Go via gotestsum with -race, and the release scripts
 mise run fmt                   # format Go, YAML, TOML and Markdown files
 mise run lint                  # actionlint, hadolint, prettier, taplo, yamlfmt, golangci-lint, Windows test compile
 mise run test:release          # tests of the scripts that sign and check release tags

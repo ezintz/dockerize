@@ -24,7 +24,7 @@ Only the maintainer releases:
 2. Run `scripts/sign-release` from an up-to-date `main`. It shows the version and the commit, signs the tag with your SSH key
    and pushes it. A tag made in any other way is refused by CI.
 3. The workflow "Release" builds, scans, attests and verifies everything and publishes it last. If it
-   fails, repeat the failed jobs. Repeating is safe at any time. If the scan found a vulnerability or
+   fails, repeat the failed jobs. A repeated run never builds a published version again. If the scan found a vulnerability or
    the files of the draft changed after the check, repeat all jobs, which builds everything again. For
    a vulnerability in a Go module or in the pinned Chainguard image, give up the version. After
    publication nothing is built again: if a published file or image is wrong, say so in the release
@@ -36,7 +36,7 @@ them, and the variable `RELEASE_SIGNING_KEY` holds the public key, which is also
 maintainer on GitHub.
 
 The access token for Docker Hub is the secret `DOCKERHUB_ACCESS_TOKEN` of the environment `release`,
-which only `v*` tags can use. It must not exist as a secret of the repository too, because a workflow
+which only `v*` tags can use. It needs the scope "Read, Write, Delete" to update the description there. It must not exist as a secret of the repository too, because a workflow
 on any branch could read it there.
 
 **Release candidates.** While `"prerelease"` is `true` in `release-please-config.json`, the proposed
@@ -47,5 +47,5 @@ Please proposes nothing without a change.
 
 **Giving up a version.** A pushed tag cannot be deleted or moved, so a version whose tag cannot be
 released is skipped: replace the label `autorelease: pending` of its merged pull request with
-`autorelease: tagged` and merge the fix. Release Please then proposes the next version. Delete the
+`autorelease: tagged` and merge the fix. The label also stops a repeated run from publishing it. Release Please then proposes the next version. Delete the
 draft release if there is one.

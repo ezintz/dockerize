@@ -12,6 +12,9 @@ on:
       checksums:
         description: The content of checksums.txt
         value: ${{ jobs.goreleaser.outputs.checksums }}
+      images:
+        description: The images that were built and scanned, as JSON
+        value: ${{ jobs.goreleaser.outputs.images }}
 
 permissions: {}
 
@@ -135,10 +138,15 @@ jobs:
         env:
           GRYPE: ${{ steps.grype.outputs.cmd }}
           IMAGE: ${{ matrix.image.name }}@sha256:${{ matrix.image.digest }}
+          TAG: ${{ matrix.image.tag }}
         run: |
+          # Written out, because an image that lacks a platform would pass everything else.
+          expected='linux/386 linux/amd64 linux/arm/v6 linux/arm64 linux/ppc64le linux/riscv64 linux/s390x'
+          case $TAG in *-chainguard*) expected='linux/amd64 linux/arm64' ;; esac
           platforms=$(docker buildx imagetools inspect --raw "$IMAGE" | jq -r '
             .manifests[].platform | select(.os != "unknown") | [.os, .architecture, .variant // empty] | join("/")')
-          [ -n "$platforms" ] || { echo "::error::$IMAGE has no platforms"; exit 1; }
+          found=$(LC_ALL=C sort <<<"$platforms" | paste -sd ' ' -)
+          [ "$found" = "$expected" ] || { echo "::error::$IMAGE has the platforms $found instead of $expected"; exit 1; }
           failed=0
           for platform in $platforms; do
             echo "== $platform"

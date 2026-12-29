@@ -100,6 +100,9 @@ fresh && accepts 'a complete release' "${verify[@]}"
 listed=$(for file in "$STATE"/release/*; do echo "$(sha256sum <"$file" | cut -d' ' -f1)  ${file##*/}"; done |
   LC_ALL=C sort | sha256sum | cut -d' ' -f1)
 result "$([ "$(tail -n 1 "$tmp/out")" = "$listed" ] && echo true)" 'its last line is the digest that "publish" expects'
+scanned=$(jq -cRn '[inputs | capture("^(?<digest>[0-9a-f]{64})  (?<name>.+):(?<tag>[^:/]+)$")]' "$STATE/release/digests.txt")
+SCANNED=$scanned accepts 'the images that were scanned' "${verify[@]}"
+SCANNED=${scanned/0001/0009} refuses 'images of an earlier attempt' 'digests in digests.txt are not' "${verify[@]}"
 fresh && rm "$STATE/release/dockerize-linux-386"
 refuses 'a missing file' 'files of the release are not' "${verify[@]}"
 fresh && touch "$STATE/release/extra"

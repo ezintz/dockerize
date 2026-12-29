@@ -101,7 +101,7 @@ jobs:
   # Also when an earlier attempt published the version and the jobs before this one were skipped: that
   # attempt may have failed because of what it published.
   verify:
-    needs: [tag, sign-checksums]
+    needs: [tag, build, sign-checksums]
     if: ${{ !cancelled() && needs.tag.result == 'success' && (needs.tag.outputs.published == 'true' || needs.sign-checksums.result == 'success') }}
     runs-on: ubuntu-latest
     environment: {name: release, deployment: false}
@@ -133,21 +133,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ github.sha }}
+          PUBLISHED: ${{ needs.tag.outputs.published }}
+          SCANNED: ${{ needs.build.outputs.images }} # empty if an earlier attempt published the version
           IMAGES: ghcr.io/${{ github.repository }} ${{ vars.DOCKERHUB != 'off' && 'docker.io/ezintz/dockerize' || '' }}
         run: |
+          [ "$PUBLISHED" = true ] || [ -n "$SCANNED" ] || { echo "::error::Nothing says which images were scanned"; exit 1; }
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
           mkdir "$RUNNER_TEMP/release" && cd "$RUNNER_TEMP/release"
           files=$("$GITHUB_WORKSPACE/scripts/verify-release.sh" "$GITHUB_REF_NAME")
           echo "files=$files" >> "$GITHUB_OUTPUT"
 
   publish:
-    needs: verify
+    needs: [tag, verify]
     if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency: {group: latest, queue: max} # two at once could both think they are the newest
     permissions:
       contents: write
+      pull-requests: read # to see whether the version was given up
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -158,6 +162,7 @@ jobs:
       - name: Publish the verified draft, unless an earlier attempt did
         env:
           VERIFIED: ${{ needs.verify.outputs.files }}
+          PULL_REQUEST: ${{ needs.tag.outputs.pull-request }}
         run: |
           newest=$(scripts/newest.sh "$GITHUB_REF_NAME")
           case $GITHUB_REF_NAME in *-rc.*) candidate=true ;; *) candidate=false ;; esac
@@ -169,6 +174,12 @@ jobs:
           unchanged
           draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)
           if [ "$draft" = true ]; then
+            # "finish" sets this label after publication, so on a draft it means that the version was given up.
+            labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/labels" --jq '.[].name')
+            if grep -qx 'autorelease: tagged' <<<"$labels"; then
+              echo "::error::$GITHUB_REF_NAME was given up: pull request $PULL_REQUEST has the label \"autorelease: tagged\""
+              exit 1
+            fi
             gh release edit "$GITHUB_REF_NAME" --draft=false --tag "$GITHUB_REF_NAME" --verify-tag --latest="$newest" --prerelease="$candidate"
             unchanged # GitHub cannot compare and publish in one step
           fi
@@ -260,8 +271,8 @@ jobs:
 
   # Release Please proposes nothing new while the merged pull request is "pending".
   finish:
-    needs: [tag, latest]
-    if: ${{ !cancelled() && needs.latest.result == 'success' }}
+    needs: [tag, latest, dockerhub-readme]
+    if: ${{ !cancelled() && needs.latest.result == 'success' && (needs.dockerhub-readme.result == 'success' || vars.DOCKERHUB == 'off') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

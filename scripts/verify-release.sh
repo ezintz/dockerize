@@ -2,7 +2,8 @@
 # Checks a release before and after it is published: every file and image is there, unchanged, and attested by
 # build.yml for this tag and commit. Prints a digest of all files to compare before publishing.
 # Usage: IMAGES='ghcr.io/owner/name ...' COMMIT=... verify-release.sh TAG
-# It runs in an empty directory and needs GH_TOKEN and GITHUB_REPOSITORY.
+# It runs in an empty directory and needs GH_TOKEN and GITHUB_REPOSITORY. SCANNED can hold the images of this
+# build as JSON: an earlier attempt for the same tag has valid attestations too, but for other images.
 set -euo pipefail
 
 fail() {
@@ -32,6 +33,9 @@ gh release download "$tag" --repo "$GITHUB_REPOSITORY"
 same 'files of the release' "$files" "$(ls)"
 same 'files in checksums.txt' "$built" "$(awk '{print $2}' checksums.txt)"
 same 'images in digests.txt' "$images" "$(awk '{print $2}' digests.txt)"
+if [ -n "${SCANNED-}" ]; then
+  same 'digests in digests.txt' "$(jq -r '.[] | "\(.digest)  \(.name):\(.tag)"' <<<"$SCANNED")" "$(cat digests.txt)"
+fi
 # Only the images in one registry are scanned, so the others must be the same.
 [ "$(awk '{sub(/.*:/, "", $2); print $2, $1}' digests.txt | sort -u | wc -l)" -eq "${#variants[@]}" ] ||
   fail 'The registries have different images'
