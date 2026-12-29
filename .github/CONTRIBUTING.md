@@ -46,6 +46,6 @@ the last candidate, its commit message also needs the line `Release-As: 1.2.3`, 
 Please proposes nothing without a change.
 
 **Giving up a version.** A pushed tag cannot be deleted or moved, so a version whose tag cannot be
-released is skipped: replace the label `autorelease: pending` of its merged pull request with
+released is skipped: cancel its run if one is still active and wait until it has stopped. Then replace the label `autorelease: pending` of its merged pull request with
 `autorelease: tagged` and merge the fix. The label also stops a repeated run from publishing it. Release Please then proposes the next version. Delete the
 draft release if there is one.
