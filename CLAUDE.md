@@ -35,17 +35,6 @@ uncommitted or untracked file. Commit before running it, or use plain `mise run`
 
 Pull request titles must be Conventional Commits (`type(scope): subject`); CI checks this.
 
-This project grew out of `jwilder/dockerize` and `powerman/dockerize` and is developed on its own.
-Do not merge `powerman/dockerize` releases. When one of its fixes matters here, take over that single
-change with `git cherry-pick -x`, which keeps its author and names the original commit.
-The copyright lines of both authors in `LICENSE` must stay. `CHANGELOG.md` is the history of
-both projects up to powerman/dockerize v0.25.5 and gets no new entries; later changes are described in the
-GitHub Releases. `cliff.toml` generated that file and is not used by any workflow.
-
-powerman/dockerize uses the same version numbers for other commits: v0.16.3 and everything after it,
-including numbers not yet released here. Create and push release tags only from a clone that has never
-fetched its tags, and never use `git push --tags`. Fetch a fix with `git fetch --no-tags`.
-
 The Go version is pinned twice, so bump both: `go.mod` (releases, govulncheck, and the native and
 QEMU test jobs) and `mise.lock` (the `mise run ci` job). Release images copy prebuilt binaries, so no
 Dockerfile holds a Go version.
