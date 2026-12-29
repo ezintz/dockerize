@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Signs the version tag of the merged release pull request with your SSH key and pushes it, which
+# starts the release. Needs gh, logged in as the maintainer, and the key in the SSH agent.
+# Usage: scripts/sign-release [OWNER/REPOSITORY]
+set -euo pipefail
+
+fail() {
+  echo "$1" >&2
+  exit 1
+}
+
+# These would lead gh to another server, or git to another repository than the clone below.
+export GH_HOST=github.com
+unset GIT_NAMESPACE
+for name in $(git rev-parse --local-env-vars); do
+  [ "$name" = GIT_CONFIG_COUNT ] || unset "$name" # The test sets this one.
+done
+
+REPO=$(gh api "repos/${1:-ezintz/dockerize}" --jq .full_name)
+export REPO
+here=$(cd "$(dirname "$0")" && pwd)
+
+pending=$(gh api "repos/$REPO/pulls?state=closed&base=main&head=${REPO%/*}:release-please--branches--main&per_page=100" --jq '
+  .[] | select(.merged_at != null and .user.login == "github-actions[bot]"
+    and .head.repo.full_name == env.REPO and any(.labels[]; .name == "autorelease: pending"))
+  | "\(.number) \(.merge_commit_sha)"')
+if [ -z "$pending" ]; then
+  echo "No merged release pull request waits for its tag."
+  exit
+fi
+[ "$(wc -l <<<"$pending")" -eq 1 ] || fail "Several merged release pull requests wait for a tag: $pending"
+read -r number commit <<<"$pending"
+
+# Only releases published after the switch are immutable, and an unprotected tag could be moved before that.
+[ "$(gh api "repos/$REPO/immutable-releases" --jq .enabled)" = true ] || fail "Immutable releases are off in $REPO."
+rules=
+for id in $(gh api "repos/$REPO/rulesets?per_page=100" --jq '.[] | select(.target == "tag" and .enforcement == "active").id'); do
+  # GitHub leaves out the exceptions for somebody who may not edit the rules. 5 is the administrator role.
+  # shellcheck disable=SC2016 # $except belongs to jq
+  rules+=$(gh api "repos/$REPO/rulesets/$id" --jq '
+    select((.conditions.ref_name.include | any(. == "refs/tags/v*" or . == "~ALL")) and .conditions.ref_name.exclude == [])
+    | .bypass_actors as $except | .rules[].type
+    | select(if . == "creation" then ($except | map([.actor_type, .actor_id])) == [["RepositoryRole", 5]] else $except == [] end)
+  ')$'\n'
+done
+grep -qx creation <<<"$rules" || fail "No active rule of $REPO lets only administrators create v* tags."
+for rule in update deletion; do
+  grep -qx "$rule" <<<"$rules" || fail "No active rule of $REPO forbids everyone the $rule of v* tags."
+done
+
+RELEASE_SIGNING_KEY=$(gh variable get RELEASE_SIGNING_KEY --repo "$REPO")
+export RELEASE_SIGNING_KEY
+login=$(gh api user --jq .login)
+registered=$(gh api "users/$login/ssh_signing_keys?per_page=100" --jq '.[].key')
+grep -qxF "$RELEASE_SIGNING_KEY" <<<"$registered" ||
+  fail "The release key is not a signing key of $login on GitHub, so the tag would not be verified."
+
+# A fresh clone, because a checkout may have other projects' tags under the same names.
+# Your own Git settings do not apply, because one of them could send the tag to another address.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+git clone --quiet --bare --no-tags --single-branch --branch main \
+  -c 'credential.helper=!gh auth git-credential' "https://github.com/$REPO.git" "$work"
+cd "$work"
+git merge-base --is-ancestor "$commit" main || fail "$commit is not on main."
+tag=v$(git show "$commit:.release-please-manifest.json" | jq -er '."."')
+
+existing=$(git ls-remote origin "refs/tags/$tag")
+if [ -n "$existing" ]; then
+  "$here/check-tag.sh" "$tag" "$commit"
+  echo "Nothing to do: $tag is already on GitHub. https://github.com/$REPO/actions/workflows/ci-cd.yml"
+  exit
+fi
+
+echo "Repository:   $REPO"
+echo "Version:      $tag"
+echo "Commit:       $(git show --no-patch --format='%h %s (%an, %ad)' --date=iso "$commit")"
+echo "Pull request: https://github.com/$REPO/pull/$number"
+echo "A pushed tag cannot be moved or deleted, and its release cannot be changed."
+read -rp "Sign $tag and push it? [y/N] " answer || true
+[ "$answer" = y ] || fail "Nothing was signed or pushed."
+
+# GitHub shows a tag as verified only if the address belongs to the account that has the key.
+export GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+GIT_COMMITTER_NAME=$(gh api user --jq '.name // .login')
+GIT_COMMITTER_EMAIL=$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"')
+git -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c "user.signingKey=key::$RELEASE_SIGNING_KEY" \
+  tag --sign --message "$tag" "$tag" "$commit"
+"$here/check-tag.sh" "$tag" "$commit" . # Before the push, which cannot be taken back.
+git push --quiet origin "refs/tags/$tag"
+echo "Pushed. The release: https://github.com/$REPO/actions/workflows/ci-cd.yml"

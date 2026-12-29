@@ -183,6 +183,10 @@ run = 'GOOS=windows go test -c -o /dev/null ./...'
 description = 'Run Go tests for a whole project'
 run = 'gotestsum -- -race -timeout=60s ./...'
 
+[tasks.'test:release']
+description = 'Test the scripts that sign and check release tags'
+run = 'scripts/test-release.sh'
+
 [tasks.'cover:go:total']
 description = 'Show Go test coverage total'
 depends = 'cover:go:generate'

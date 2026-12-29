@@ -12,23 +12,52 @@ jobs:
   tag:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # to find the release pull request
+    outputs:
+      published: ${{ steps.release.outputs.published }}
+      pull-request: ${{ steps.check.outputs.pull-request }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Accept only a signed version tag of a commit on main
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Accept only the signed tag of a merged release pull request
+        id: check
         env:
-          GH_TOKEN: ${{ github.token }}
+          RELEASE_SIGNING_KEY: ${{ vars.RELEASE_SIGNING_KEY }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
-          [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$GITHUB_REF_NAME is not a version"
-          api="repos/$GITHUB_REPOSITORY"
-          tag=$(gh api "$api/git/ref/tags/$GITHUB_REF_NAME" --jq '.object | select(.type == "tag").sha')
-          [ -n "$tag" ] || fail "$GITHUB_REF_NAME is not an annotated tag"
-          signed=$(gh api "$api/git/tags/$tag" --jq '.verification.verified and .object.sha == env.GITHUB_SHA and .tag == env.GITHUB_REF_NAME')
-          [ "$signed" = true ] || fail "GitHub cannot verify the signature of $GITHUB_REF_NAME, or it is for another tag or commit"
-          position=$(gh api "$api/compare/main...$GITHUB_SHA" --jq .status)
-          [[ "$position" = identical || "$position" = behind ]] || fail "$GITHUB_SHA is not on main"
+          [ "$GITHUB_REF_TYPE" = tag ] || fail "$GITHUB_REF is not a tag"
+          scripts/check-tag.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
+          version=$(jq -er '."."' .release-please-manifest.json)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || fail "The manifest says $version"
+          number=$(scripts/release-pr.sh "$GITHUB_SHA")
+          object=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)
+          verified=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object" --jq .verification.verified)
+          [ "$verified" = true ] || fail "GitHub does not show $GITHUB_REF_NAME as verified"
+          echo "pull-request=$number" >> "$GITHUB_OUTPUT"
+
+      # A repeated run must not build a published version again, only finish what is missing.
+      - name: See whether the version is published
+        id: release
+        run: |
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .draft 2>&1); then
+            [ "$out" = false ] || { echo "::error::Unexpected answer: $out"; exit 1; }
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif grep -q 'HTTP 404' <<<"$out"; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Cannot tell whether $GITHUB_REF_NAME is published: $out"
+            exit 1
+          fi
 
   test:
     needs: tag
+    if: needs.tag.outputs.published == 'false'
     uses: ./.github/workflows/test.yml
 
   # Docker Hub only stores a single description per repository (not one per
