@@ -1,6 +1,6 @@
 # dockerize
 
-[![License MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-royalblue.svg)](#license)
+[![License MIT](https://img.shields.io/badge/license-MIT-royalblue.svg)](LICENSE)
 [![Go version](https://img.shields.io/github/go-mod/go-version/ezintz/dockerize?color=blue)](https://go.dev/)
 [![Test](https://img.shields.io/github/actions/workflow/status/ezintz/dockerize/test.yml?label=test)](https://github.com/ezintz/dockerize/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/ezintz/dockerize?color=blue)](https://github.com/ezintz/dockerize/releases/latest)
@@ -566,7 +566,7 @@ and not to the authors named under [Credits](#credits).
 
 ## Credits
 
-dockerize builds on the work of two projects:
+dockerize builds on the work of two projects, both under the MIT license:
 
 - [jwilder/dockerize](https://github.com/jwilder/dockerize) by Jason Wilder is the original
   dockerize, started in 2014.
@@ -581,13 +581,7 @@ Thanks to both, and to everyone who contributed to these projects.
 
 ## License
 
-This Source Code Form is subject to the terms of the [Mozilla Public License, v. 2.0](LICENSE).
-If a copy of the MPL was not distributed with this file, You can obtain one at
-<https://mozilla.org/MPL/2.0/>.
+dockerize is licensed under the [MIT license](LICENSE).
 
-dockerize contains code of jwilder/dockerize and powerman/dockerize, which remains available
-under the [MIT license](LICENSE.MIT) with the copyright notices of its authors.
-Releases up to and including v0.19.1 are entirely under the MIT license.
-
-Later releases and their images also come with `THIRD_PARTY_NOTICES`,
+Releases after v0.19.1 and their images also come with `THIRD_PARTY_NOTICES`,
 the licenses of the Go modules compiled into the binary.

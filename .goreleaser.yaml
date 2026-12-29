@@ -112,14 +112,12 @@ checksum:
   name_template: "checksums.txt"
   extra_files:
     - glob: ./LICENSE
-    - glob: ./LICENSE.MIT
     - glob: ./THIRD_PARTY_NOTICES
 
 # Binaries are published without an archive, so the licenses go next to them.
 release:
   extra_files:
     - glob: ./LICENSE
-    - glob: ./LICENSE.MIT
     - glob: ./THIRD_PARTY_NOTICES
 
 # The archives above are plain binaries, which GoReleaser does not count as
@@ -155,7 +153,6 @@ dockers_v2:
     dockerfile: Dockerfile
     extra_files:
       - LICENSE
-      - LICENSE.MIT
       - THIRD_PARTY_NOTICES
     images:
       - docker.io/ezintz/dockerize
@@ -192,7 +189,6 @@ dockers_v2:
     dockerfile: Dockerfile.chainguard
     extra_files:
       - LICENSE
-      - LICENSE.MIT
       - THIRD_PARTY_NOTICES
     images:
       - docker.io/ezintz/dockerize
@@ -221,7 +217,6 @@ dockers_v2:
     dockerfile: Dockerfile.chainguard
     extra_files:
       - LICENSE
-      - LICENSE.MIT
       - THIRD_PARTY_NOTICES
     images:
       - docker.io/ezintz/dockerize
