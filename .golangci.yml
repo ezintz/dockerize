@@ -505,7 +505,7 @@ output:
     - file # filepath, line, and column.
   show-stats: false
 run:
-  timeout: 1m
+  timeout: 5m
   modules-download-mode: readonly
 severity:
   default: error
