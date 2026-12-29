@@ -109,6 +109,13 @@ archives:
 # simplification -- call it out in the release notes/README.
 checksum:
   name_template: "checksums.txt"
+  extra_files:
+    - glob: ./LICENSE
+
+# Binaries are published without an archive, so the license goes next to them.
+release:
+  extra_files:
+    - glob: ./LICENSE
 
 # The archives above are plain binaries, which GoReleaser does not count as
 # archives: `artifacts: archive` matches nothing and silently ships no SBOM.
@@ -141,6 +148,8 @@ dockers_v2:
     ids:
       - dockerize
     dockerfile: Dockerfile
+    extra_files:
+      - LICENSE
     images:
       - docker.io/ezintz/dockerize
       - ghcr.io/ezintz/dockerize
@@ -161,6 +170,7 @@ dockers_v2:
     annotations:
       "org.opencontainers.image.description": "Utility to simplify running applications in docker containers."
       "org.opencontainers.image.created": "{{ .Date }}"
+      "org.opencontainers.image.licenses": "MIT"
       "org.opencontainers.image.name": "{{ .ProjectName }}"
       "org.opencontainers.image.revision": "{{ .FullCommit }}"
       "org.opencontainers.image.version": "{{ .Version }}"
@@ -174,6 +184,8 @@ dockers_v2:
     ids:
       - dockerize
     dockerfile: Dockerfile.chainguard
+    extra_files:
+      - LICENSE
     images:
       - docker.io/ezintz/dockerize
       - ghcr.io/ezintz/dockerize
@@ -187,6 +199,7 @@ dockers_v2:
     annotations:
       "org.opencontainers.image.description": "Utility to simplify running applications in docker containers (Chainguard static base)."
       "org.opencontainers.image.created": "{{ .Date }}"
+      "org.opencontainers.image.licenses": "MIT"
       "org.opencontainers.image.name": "{{ .ProjectName }}"
       "org.opencontainers.image.revision": "{{ .FullCommit }}"
       "org.opencontainers.image.version": "{{ .Version }}"
@@ -199,6 +212,8 @@ dockers_v2:
     ids:
       - dockerize-fips
     dockerfile: Dockerfile.chainguard
+    extra_files:
+      - LICENSE
     images:
       - docker.io/ezintz/dockerize
       - ghcr.io/ezintz/dockerize
@@ -211,6 +226,7 @@ dockers_v2:
     annotations:
       "org.opencontainers.image.description": "Utility to simplify running applications in docker containers (Chainguard static base, Go Cryptographic Module v1.26.0 in FIPS 140-3 mode)."
       "org.opencontainers.image.created": "{{ .Date }}"
+      "org.opencontainers.image.licenses": "MIT"
       "org.opencontainers.image.name": "{{ .ProjectName }}"
       "org.opencontainers.image.revision": "{{ .FullCommit }}"
       "org.opencontainers.image.version": "{{ .Version }}"
