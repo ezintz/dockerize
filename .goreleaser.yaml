@@ -170,7 +170,6 @@ dockers_v2:
     annotations:
       "org.opencontainers.image.description": "Utility to simplify running applications in docker containers."
       "org.opencontainers.image.created": "{{ .Date }}"
-      "org.opencontainers.image.licenses": "MIT"
       "org.opencontainers.image.name": "{{ .ProjectName }}"
       "org.opencontainers.image.revision": "{{ .FullCommit }}"
       "org.opencontainers.image.version": "{{ .Version }}"
@@ -199,7 +198,6 @@ dockers_v2:
     annotations:
       "org.opencontainers.image.description": "Utility to simplify running applications in docker containers (Chainguard static base)."
       "org.opencontainers.image.created": "{{ .Date }}"
-      "org.opencontainers.image.licenses": "MIT"
       "org.opencontainers.image.name": "{{ .ProjectName }}"
       "org.opencontainers.image.revision": "{{ .FullCommit }}"
       "org.opencontainers.image.version": "{{ .Version }}"
@@ -226,7 +224,6 @@ dockers_v2:
     annotations:
       "org.opencontainers.image.description": "Utility to simplify running applications in docker containers (Chainguard static base, Go Cryptographic Module v1.26.0 in FIPS 140-3 mode)."
       "org.opencontainers.image.created": "{{ .Date }}"
-      "org.opencontainers.image.licenses": "MIT"
       "org.opencontainers.image.name": "{{ .ProjectName }}"
       "org.opencontainers.image.revision": "{{ .FullCommit }}"
       "org.opencontainers.image.version": "{{ .Version }}"
