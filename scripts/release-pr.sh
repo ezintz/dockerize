@@ -12,9 +12,11 @@ for wait in 0 5 10 20; do # GitHub links a new commit to its pull request with a
       and .head.ref == "release-please--branches--main" and .head.repo.full_name == env.GITHUB_REPOSITORY
       and .user.login == "github-actions[bot]").number') || number=
   if [ -n "$number" ]; then
-    files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" --jq '.[].filename')
-    if [ "$(sort <<<"$files")" != $'.release-please-manifest.json\nCHANGELOG.md' ]; then
-      echo "::error::Pull request $number changes other files than the changelog and the version: $files" >&2
+    # Compared as JSON, because a file name can contain a line break. A renamed file is not "modified".
+    expected=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" --jq '(map([.status, .filename]) | sort)
+      == [["modified", ".release-please-manifest.json"], ["modified", "CHANGELOG.md"]]')
+    if [ "$expected" != true ]; then
+      echo "::error::Pull request $number changes other files than the changelog and the version" >&2
       exit 1
     fi
     echo "$number"

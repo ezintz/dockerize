@@ -189,6 +189,7 @@ and an image with cosign:
 cosign verify-attestation --type slsaprovenance \
   --certificate-identity-regexp '^https://github\.com/slsa-framework/slsa-github-generator/\.github/workflows/generator_container_slsa3\.yml@refs/tags/v[0-9.]+$' \
   --certificate-github-workflow-repository ezintz/dockerize \
+  --certificate-github-workflow-ref refs/tags/v0.19.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   ghcr.io/ezintz/dockerize:0.19.1
 ```

@@ -24,6 +24,7 @@ jobs:
   # Runs code of this project and its dependencies, so it must not be able to sign anything.
   goreleaser:
     runs-on: ubuntu-latest
+    environment: {name: release, deployment: false}
     timeout-minutes: 30
     permissions:
       contents: write # to create the draft
@@ -165,6 +166,7 @@ jobs:
     name: Attest ${{ matrix.image.name }}:${{ matrix.image.tag }}
     needs: [goreleaser, scan]
     runs-on: ubuntu-latest
+    environment: {name: release, deployment: false}
     timeout-minutes: 10
     permissions:
       id-token: write

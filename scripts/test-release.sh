@@ -110,13 +110,18 @@ pull() { # pull AUTHOR HEAD LABEL
     merged_at: "2000-01-01", merge_commit_sha: $commit, base: {ref: "main"}, user: {login: $author},
     head: {ref: $head, repo: {full_name: "example/app"}}, labels: [{name: $label}]}]'
 }
-files() { jq -n '[$ARGS.positional[] | {filename: .}]' --args "$@" | answer 'repos/example/app/pulls/7/files?per_page=100'; }
+files() { jq -n '[$ARGS.positional[] | {filename: ., status: "modified"}]' --args "$@" | answer 'repos/example/app/pulls/7/files?per_page=100'; }
 files CHANGELOG.md .release-please-manifest.json
 bot='github-actions[bot]' branch=release-please--branches--main
 pull "$bot" "$branch" x | answer "repos/example/app/commits/$commit/pulls"
 accepts 'the merge of a release pull request' "$here/release-pr.sh" "$commit"
 files CHANGELOG.md .release-please-manifest.json main.go
 refuses 'a release pull request that changes the program' 'changes other files' "$here/release-pr.sh" "$commit"
+files $'CHANGELOG.md\n' .release-please-manifest.json
+refuses 'a file name that ends with a line break' 'changes other files' "$here/release-pr.sh" "$commit"
+jq -n '[{filename: "CHANGELOG.md", status: "renamed"}, {filename: ".release-please-manifest.json", status: "modified"}]' |
+  answer 'repos/example/app/pulls/7/files?per_page=100'
+refuses 'another file renamed to the changelog' 'changes other files' "$here/release-pr.sh" "$commit"
 pull somebody "$branch" x | answer "repos/example/app/commits/$commit/pulls"
 refuses "somebody else's pull request" 'is not the merge' "$here/release-pr.sh" "$commit"
 pull "$bot" feature x | answer "repos/example/app/commits/$commit/pulls"

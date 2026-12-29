@@ -71,6 +71,7 @@ jobs:
       id-token: write
       attestations: write
     secrets:
+      # Empty here: the jobs that name the environment "release" get its value. Only v* tags reach it.
       DOCKERHUB_ACCESS_TOKEN: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
 
   # In this workflow and not in build.yml, because its path is in the certificate of every signature
@@ -103,6 +104,7 @@ jobs:
     needs: [tag, sign-checksums]
     if: ${{ !cancelled() && needs.tag.result == 'success' && (needs.tag.outputs.published == 'true' || needs.sign-checksums.result == 'success') }}
     runs-on: ubuntu-latest
+    environment: {name: release, deployment: false}
     timeout-minutes: 15
     permissions:
       contents: write # GitHub shows drafts only to those who may change them
@@ -180,6 +182,7 @@ jobs:
     needs: publish
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: {name: release, deployment: false}
     timeout-minutes: 10
     concurrency: {group: latest, queue: max} # without "max", a second waiting run replaces the first
     permissions:
@@ -219,6 +222,7 @@ jobs:
     needs: latest
     if: ${{ !cancelled() && needs.latest.result == 'success' && vars.DOCKERHUB != 'off' }}
     runs-on: ubuntu-latest
+    environment: {name: release, deployment: false}
     timeout-minutes: 5
     concurrency: {group: latest, queue: max}
     steps:

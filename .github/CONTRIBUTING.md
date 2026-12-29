@@ -25,13 +25,19 @@ Only the maintainer releases:
    and pushes it. A tag made in any other way is refused by CI.
 3. The workflow "Release" builds, scans, attests and verifies everything and publishes it last. If it
    fails, repeat the failed jobs. Repeating is safe at any time. If the scan found a vulnerability or
-   the files changed after the check, repeat all jobs, which builds everything again. For a
-   vulnerability in a Go module or in the pinned Chainguard image, give up the version.
+   the files of the draft changed after the check, repeat all jobs, which builds everything again. For
+   a vulnerability in a Go module or in the pinned Chainguard image, give up the version. After
+   publication nothing is built again: if a published file or image is wrong, say so in the release
+   notes and release the next version.
 
 `scripts/sign-release` refuses until the repository is set up for this: immutable releases are on, a
 rule lets only administrators create `v*` tags, another one forbids everybody to change or delete
 them, and the variable `RELEASE_SIGNING_KEY` holds the public key, which is also a signing key of the
 maintainer on GitHub.
+
+The access token for Docker Hub is the secret `DOCKERHUB_ACCESS_TOKEN` of the environment `release`,
+which only `v*` tags can use. It must not exist as a secret of the repository too, because a workflow
+on any branch could read it there.
 
 **Release candidates.** While `"prerelease"` is `true` in `release-please-config.json`, the proposed
 versions are candidates such as `v1.2.3-rc.1`. They become pre-releases and never move the `latest`
