@@ -9,7 +9,26 @@ permissions:
 
 jobs:
 
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Accept only a signed version tag of a commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "$GITHUB_REF_NAME is not a version"
+          api="repos/$GITHUB_REPOSITORY"
+          tag=$(gh api "$api/git/ref/tags/$GITHUB_REF_NAME" --jq '.object | select(.type == "tag").sha')
+          [ -n "$tag" ] || fail "$GITHUB_REF_NAME is not an annotated tag"
+          signed=$(gh api "$api/git/tags/$tag" --jq '.verification.verified and .object.sha == env.GITHUB_SHA')
+          [ "$signed" = true ] || fail "GitHub cannot verify the signature of $GITHUB_REF_NAME"
+          position=$(gh api "$api/compare/main...$GITHUB_SHA" --jq .status)
+          [[ "$position" = identical || "$position" = behind ]] || fail "$GITHUB_SHA is not on main"
+
   test:
+    needs: tag
     uses: ./.github/workflows/test.yml
 
   # Docker Hub only stores a single description per repository (not one per

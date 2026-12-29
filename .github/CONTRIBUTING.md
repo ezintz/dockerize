@@ -1,8 +1,15 @@
-# Contributing guidelines
+# Contributing
 
-## Pull Requests
+Fixes, tests and better documentation are welcome. For a larger change, open an issue
+first, so that you do not build something that does not fit the project.
 
-- User-visible changes **must** be documented in README.
-- New/modified code **should** be covered by tests.
-- **Must** pass linter and existing tests (CI will report failure).
-- Review by code owner is **required** before merge (controlled by GitHub).
+1. Fork the repository and make the change on a branch.
+2. Document changes that users notice in the README, and cover new code with tests.
+3. Run the checks with `mise trust && mise install` once and `mise run` after that.
+4. Open a pull request that says what changes and why, and how you tested it.
+
+The title of a pull request follows [Conventional Commits](https://www.conventionalcommits.org),
+for example `fix: close the file after an error`. CI checks this. Single commits may be named
+as you like.
+
+Your contribution is under the [license of the project](../LICENSE).

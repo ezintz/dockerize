@@ -7,7 +7,7 @@ RUN apk upgrade --no-cache && \
     rm -f /etc/group- /etc/passwd- /etc/shadow- /lib/apk/db/lock /var/log/apk.log
 
 ARG TARGETPLATFORM
-COPY LICENSE /usr/share/licenses/dockerize/LICENSE
+COPY LICENSE LICENSE.MIT THIRD_PARTY_NOTICES /usr/share/licenses/dockerize/
 COPY $TARGETPLATFORM/dockerize /usr/local/bin
 
 ENTRYPOINT ["/usr/local/bin/dockerize"]

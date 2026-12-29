@@ -1,6 +1,6 @@
 # dockerize
 
-[![License MIT](https://img.shields.io/badge/license-MIT-royalblue.svg)](LICENSE)
+[![License MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-royalblue.svg)](#license)
 [![Go version](https://img.shields.io/github/go-mod/go-version/ezintz/dockerize?color=blue)](https://go.dev/)
 [![Test](https://img.shields.io/github/actions/workflow/status/ezintz/dockerize/test.yml?label=test)](https://github.com/ezintz/dockerize/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/ezintz/dockerize?color=blue)](https://github.com/ezintz/dockerize/releases/latest)
@@ -35,6 +35,7 @@ Releases are signed and come with SLSA provenance and SBOMs. Besides the Alpine 
   - [jsonQuery](#jsonquery)
 - [Sponsoring](#sponsoring)
 - [Credits](#credits)
+- [License](#license)
 
 ## Overview
 
@@ -183,7 +184,7 @@ Both approaches will automatically use correct binary for your platform
 without any manual platform detection.
 
 The Alpine image contains the package updates that Alpine had published when the image was built.
-Images released after v0.19.1 contain the license at `/usr/share/licenses/dockerize/LICENSE`.
+Images released after v0.19.1 contain the licenses in `/usr/share/licenses/dockerize/`.
 
 Images are published to both Docker Hub (`ezintz/dockerize`) and
 [GHCR](https://ghcr.io) (`ghcr.io/ezintz/dockerize`); GHCR is the source of truth for
@@ -565,7 +566,7 @@ and not to the authors named under [Credits](#credits).
 
 ## Credits
 
-dockerize builds on the work of two projects, both under the MIT license:
+dockerize builds on the work of two projects:
 
 - [jwilder/dockerize](https://github.com/jwilder/dockerize) by Jason Wilder is the original
   dockerize, started in 2014.
@@ -577,3 +578,13 @@ dockerize builds on the work of two projects, both under the MIT license:
 which are unrelated to the releases here.
 
 Thanks to both, and to everyone who contributed to these projects.
+
+## License
+
+dockerize is licensed under the [Mozilla Public License 2.0](LICENSE).
+It contains code of jwilder/dockerize and powerman/dockerize, which remains available
+under the [MIT license](LICENSE.MIT) with the copyright notices of its authors.
+Releases up to and including v0.19.1 are entirely under the MIT license.
+
+Later releases and their images also come with `THIRD_PARTY_NOTICES`,
+the licenses of the Go modules compiled into the binary.
