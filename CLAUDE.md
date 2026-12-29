@@ -47,8 +47,8 @@ changelog. After its merge the maintainer runs `scripts/sign-release`, and the s
 [GoReleaser](https://goreleaser.com) (`.goreleaser.yaml`) builds 13 binaries with SBOMs into a draft
 release and pushes three image variants to Docker Hub and GHCR: `Dockerfile` = Alpine default,
 `Dockerfile.chainguard` = hardened Chainguard `static` base (`-chainguard`), and the same base with a
-FIPS 140-3 mode binary (`-chainguard-fips`). Then the images are scanned, everything is attested with
-`actions/attest`, checksums.txt is signed with cosign, and `scripts/verify-release.sh` checks it all.
+FIPS 140-3 mode binary (`-chainguard-fips`). Then the images are scanned, the images and all
+files in checksums.txt are attested with `actions/attest`, checksums.txt is signed with cosign, and `scripts/verify-release.sh` checks it all.
 Only then is the draft published, which makes it immutable, and `scripts/promote-images.sh` moves the
 `latest` image tags. Keep these properties:
 

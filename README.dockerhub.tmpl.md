@@ -67,8 +67,8 @@ To support [@ezintz](https://github.com/ezintz), who maintains these images, see
 -->
 
 - **[v0.19.2](https://github.com/ezintz/dockerize/blob/v0.19.2/README.md)** -- provenance is made
-  by GitHub's own attestations and is also stored on Docker Hub, and releases cannot be changed after
-  publication
+  by GitHub's own attestations and is also stored on Docker Hub, and the files of a GitHub release
+  cannot be changed after publication
 - **[v0.18.0](https://github.com/ezintz/dockerize/blob/v0.18.0/README.md)** -- added the
   Chainguard hardened image and the `-chainguard-fips` build. In this version that build runs in
   FIPS 140-3 mode but does not link a validated module version. Also migrated releases to

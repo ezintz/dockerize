@@ -9,7 +9,7 @@
 
 Utility to simplify running applications in docker containers.
 
-Releases are signed, cannot be changed after publication, and come with SLSA provenance and SBOMs. Besides the Alpine image there are
+Releases are signed and come with SLSA provenance and SBOMs. Besides the Alpine image there are
 [Chainguard-based images](#chainguard-hardened-image) and
 [FIPS 140-3 mode builds](#fips-140-3-mode-builds).
 
@@ -124,38 +124,50 @@ wget -O - https://github.com/ezintz/dockerize/releases/download/v0.18.0/dockeriz
 
 ### Verifying releases
 
-Every release is built by [GoReleaser](https://goreleaser.com) in GitHub Actions and has:
+Every release since v0.18.0 is built by [GoReleaser](https://goreleaser.com) in GitHub Actions and has:
 
 - `checksums.txt`, which covers all binaries and SBOMs, with a keyless [cosign](https://docs.sigstore.dev) signature,
 - an SBOM per binary (`*.sbom.json`; v0.18.0 has none), and
 - signed provenance for the binaries and the container images, which says from which commit and by
   which workflow they were built. It meets [SLSA Build Level 3](https://slsa.dev/spec/v1.1/levels).
 
-Releases after v0.19.1 are also [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases):
-nobody can change their files or move their tag. Their tags are signed by the maintainer.
+From v0.19.2-rc.1 on, the maintainer signs the Git tag, and the GitHub release is
+[immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases):
+nobody can change its files or move its Git tag. Image tags such as `latest` can still move, so pin
+an image by digest if it must not change.
 
-Verify a downloaded binary with the [GitHub CLI](https://cli.github.com):
+In the commands below, set the version that you downloaded. It is part of the check: without it, a
+file from another version would pass too.
+
+Verify a binary of v0.19.2-rc.1 or later with the [GitHub CLI](https://cli.github.com):
 
 ```sh
+VERSION=0.19.2
 gh attestation verify dockerize-linux-x86_64 --repo ezintz/dockerize \
-  --signer-workflow ezintz/dockerize/.github/workflows/build.yml
+  --signer-workflow ezintz/dockerize/.github/workflows/build.yml \
+  --source-ref "refs/tags/v$VERSION" --deny-self-hosted-runners
 ```
 
 Images work the same way, on Docker Hub and on GHCR. With `--bundle-from-oci` the provenance comes
 from the registry instead of GitHub:
 
 ```sh
-gh attestation verify oci://docker.io/ezintz/dockerize:0.19.2 --repo ezintz/dockerize \
-  --signer-workflow ezintz/dockerize/.github/workflows/build.yml --bundle-from-oci
+VERSION=0.19.2
+gh attestation verify "oci://docker.io/ezintz/dockerize:$VERSION" --repo ezintz/dockerize \
+  --signer-workflow ezintz/dockerize/.github/workflows/build.yml \
+  --source-ref "refs/tags/v$VERSION" --deny-self-hosted-runners --bundle-from-oci
 ```
 
-Or verify the signature of `checksums.txt`, which works for every release since v0.18.0:
+Or check the signature of `checksums.txt` and then the file against it, which works for every
+release since v0.18.0:
 
 ```sh
+VERSION=0.19.1
 cosign verify-blob checksums.txt \
   --signature checksums.txt.sig --certificate checksums.txt.pem \
-  --certificate-identity-regexp '^https://github\.com/ezintz/dockerize/\.github/workflows/ci-cd\.yml@refs/tags/v' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+  --certificate-identity "https://github.com/ezintz/dockerize/.github/workflows/ci-cd.yml@refs/tags/v$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com &&
+  grep ' dockerize-linux-x86_64$' checksums.txt | sha256sum -c -
 ```
 
 <details>
@@ -590,8 +602,8 @@ dockerize builds on the work of two projects, both under the MIT license:
   further since 2018, among other things with the Sprig template functions and more `-wait` options.
   This repository contains its changes up to v0.25.5.
 
-[CHANGELOG.md](CHANGELOG.md) lists the changes of both under their own version numbers,
-which are unrelated to the releases here.
+From version 0.25.5 down, [CHANGELOG.md](CHANGELOG.md) lists the changes of both under their own
+version numbers, which are unrelated to the releases here.
 
 Thanks to both, and to everyone who contributed to these projects.
 

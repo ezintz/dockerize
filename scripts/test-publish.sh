@@ -16,7 +16,7 @@ case "$1 $2" in
   api\ *) cat "$STATE/published" ;; # fails if the file is missing
   "release download")
     if [ "${6-}" = --pattern ]; then cp "$STATE/release/$7" "$9/"; else cp "$STATE"/release/* .; fi ;;
-  "release verify-asset") cmp -s "$4" "$STATE/release/digests.txt" ;;
+  "release verify-asset") [ ! -e "$STATE/not-in-release" ] || { echo 'not in the release' && exit 1; } ;;
   "attestation verify")
     subject=$3
     case " $* " in
@@ -30,7 +30,11 @@ esac
 EOF
 cat >"$tmp/bin/cosign" <<'EOF'
 #!/bin/sh
-[ ! -e "$STATE/badly-signed" ]
+[ ! -e "$STATE/badly-signed" ] || exit 1
+case " $* " in
+  *" --certificate-identity https://github.com/example/app/.github/workflows/ci-cd.yml@refs/tags/v1.2.3 --certificate-oidc-issuer https://token.actions.githubusercontent.com "*) ;;
+  *) exit 1 ;;
+esac
 EOF
 # Tags of the registries are files that contain a digest.
 cat >"$tmp/bin/docker" <<'EOF'
@@ -92,6 +96,10 @@ refuses() {
 verify=("$here/verify-release.sh" v1.2.3)
 
 fresh && accepts 'a complete release' "${verify[@]}"
+# "publish" in ci-cd.yml makes this from GitHub's list of the files and compares the two.
+listed=$(for file in "$STATE"/release/*; do echo "$(sha256sum <"$file" | cut -d' ' -f1)  ${file##*/}"; done |
+  LC_ALL=C sort | sha256sum | cut -d' ' -f1)
+result "$([ "$(tail -n 1 "$tmp/out")" = "$listed" ] && echo true)" 'its last line is the digest that "publish" expects'
 fresh && rm "$STATE/release/dockerize-linux-386"
 refuses 'a missing file' 'files of the release are not' "${verify[@]}"
 fresh && touch "$STATE/release/extra"
@@ -134,6 +142,9 @@ accepts 'moving the latest tags' "${promote[@]}"
 result "$([ "$(latest ghcr.io '') $(latest docker.io -chainguard-fips)" = \
   "sha256:$(printf '%064d' 1) sha256:$(printf '%064d' 3)" ] && echo true)" 'they point to the published digests'
 result "$([ "$(find "$STATE/tags" -name '*:latest*' | wc -l)" -eq 6 ] && echo true)" 'all six were moved'
+fresh && echo v1.2.3 >>"$STATE/published" && touch "$STATE/not-in-release"
+refuses 'moving them to images that the release does not name' 'not in the release' "${promote[@]}"
+result "$([ "$(latest ghcr.io '')" = none ] && echo true)" 'nothing was moved'
 fresh && rm "$STATE/published"
 refuses 'moving them while GitHub does not answer' 'No such file' "${promote[@]}"
 result "$([ "$(latest ghcr.io '')" = none ] && echo true)" 'it moved nothing'

@@ -110,9 +110,13 @@ pull() { # pull AUTHOR HEAD LABEL
     merged_at: "2000-01-01", merge_commit_sha: $commit, base: {ref: "main"}, user: {login: $author},
     head: {ref: $head, repo: {full_name: "example/app"}}, labels: [{name: $label}]}]'
 }
+files() { jq -n '[$ARGS.positional[] | {filename: .}]' --args "$@" | answer 'repos/example/app/pulls/7/files?per_page=100'; }
+files CHANGELOG.md .release-please-manifest.json
 bot='github-actions[bot]' branch=release-please--branches--main
 pull "$bot" "$branch" x | answer "repos/example/app/commits/$commit/pulls"
 accepts 'the merge of a release pull request' "$here/release-pr.sh" "$commit"
+files CHANGELOG.md .release-please-manifest.json main.go
+refuses 'a release pull request that changes the program' 'changes other files' "$here/release-pr.sh" "$commit"
 pull somebody "$branch" x | answer "repos/example/app/commits/$commit/pulls"
 refuses "somebody else's pull request" 'is not the merge' "$here/release-pr.sh" "$commit"
 pull "$bot" feature x | answer "repos/example/app/commits/$commit/pulls"
@@ -154,6 +158,11 @@ answer user <<<'{"id": 1, "login": "example", "name": "Example"}'
 answer "$closed" <<<'[]'
 accepts 'nothing waits for a tag' "${sign[@]}"
 pull "$bot" "$branch" 'autorelease: pending' | answer "$closed"
+pull "$bot" "$branch" 'autorelease: pending' | answer "repos/example/app/commits/$commit/pulls"
+files CHANGELOG.md .release-please-manifest.json main.go
+settings true "$admins" '[]' update deletion
+refuses 'signing a release pull request that changes the program' 'changes other files' yes_to "${sign[@]}"
+files CHANGELOG.md .release-please-manifest.json
 settings false "$admins" '[]' update deletion
 refuses 'signing while immutable releases are off' 'Immutable releases are off' yes_to "${sign[@]}"
 settings true "$admins" '[]' update

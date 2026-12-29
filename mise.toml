@@ -33,8 +33,6 @@ golangci-lint = '2.15'
 gotestsum = 'latest'
 
 #--- Release
-# A highly customizable Changelog Generator that follows Conventional Commit specifications.
-git-cliff = 'latest'
 # GitHub's official command line tool.
 gh = 'latest'
 
@@ -201,11 +199,6 @@ description = 'Show Go test coverage in a browser'
 depends = 'cover:go:generate'
 env.TMPDIR = "{{ get_env(name='BROWSER_TMPDIR', default=get_env(name='TMPDIR', default='/tmp')) }}"
 run = 'go tool cover -html={{vars.cover}}'
-
-[tasks.'changelog:skip-commit']
-description = 'Add commit hash to .cliffignore to exclude from CHANGELOG'
-usage = 'arg "<commit>" help="Git revision (e.g. HEAD or a1b2c4d)"'
-run = 'git rev-parse --verify "${usage_commit}" >> .cliffignore'
 
 [tasks.'cover:go:generate']
 hide = true

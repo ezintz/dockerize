@@ -28,6 +28,7 @@ if [ -z "$pending" ]; then
 fi
 [ "$(wc -l <<<"$pending")" -eq 1 ] || fail "Several merged release pull requests wait for a tag: $pending"
 read -r number commit <<<"$pending"
+GITHUB_REPOSITORY=$REPO "$here/release-pr.sh" "$commit" >/dev/null
 
 # Only releases published after the switch are immutable, and an unprotected tag could be moved before that.
 [ "$(gh api "repos/$REPO/immutable-releases" --jq .enabled)" = true ] || fail "Immutable releases are off in $REPO."
@@ -63,6 +64,7 @@ git clone --quiet --bare --no-tags --single-branch --branch main \
 cd "$work"
 git merge-base --is-ancestor "$commit" main || fail "$commit is not on main."
 tag=v$(git show "$commit:.release-please-manifest.json" | jq -er '."."')
+[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || fail "The version in the manifest is not valid."
 
 existing=$(git ls-remote origin "refs/tags/$tag")
 if [ -n "$existing" ]; then
@@ -73,7 +75,7 @@ fi
 
 echo "Repository:   $REPO"
 echo "Version:      $tag"
-echo "Commit:       $(git show --no-patch --format='%h %s (%an, %ad)' --date=iso "$commit")"
+echo "Commit:       $(git show --no-patch --format='%h %s (%an, %ad)' --date=iso "$commit" | tr -d '[:cntrl:]')"
 echo "Pull request: https://github.com/$REPO/pull/$number"
 echo "A pushed tag cannot be moved or deleted, and its release cannot be changed."
 read -rp "Sign $tag and push it? [y/N] " answer || true
