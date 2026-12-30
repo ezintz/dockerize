@@ -18,18 +18,6 @@ REPO=$(gh api "repos/${1:-ezintz/dockerize}" --jq .full_name)
 export REPO
 here=$(cd "$(dirname "$0")" && pwd)
 
-pending=$(gh api "repos/$REPO/pulls?state=closed&base=main&head=${REPO%/*}:release-please--branches--main&per_page=100" --jq '
-  .[] | select(.merged_at != null and .user.login == "github-actions[bot]"
-    and .head.repo.full_name == env.REPO and any(.labels[]; .name == "autorelease: pending"))
-  | "\(.number) \(.merge_commit_sha)"')
-if [ -z "$pending" ]; then
-  echo "No merged release pull request waits for its tag."
-  exit
-fi
-[ "$(wc -l <<<"$pending")" -eq 1 ] || fail "Several merged release pull requests wait for a tag: $pending"
-read -r number commit <<<"$pending"
-GITHUB_REPOSITORY=$REPO "$here/release-pr.sh" "$commit" >/dev/null
-
 # Only releases published after the switch are immutable, and an unprotected tag could be moved before that.
 [ "$(gh api "repos/$REPO/immutable-releases" --jq .enabled)" = true ] || fail "Immutable releases are off in $REPO."
 rules=
@@ -47,12 +35,32 @@ for rule in update deletion; do
   grep -qx "$rule" <<<"$rules" || fail "No active rule of $REPO forbids everyone the $rule of v* tags."
 done
 
+# The environment "release" holds the access tokens for Docker Hub; a workflow on any branch could otherwise read them.
+custom=$(gh api "repos/$REPO/environments/release" --jq '.deployment_branch_policy.custom_branch_policies == true')
+only_tags=$(gh api "repos/$REPO/environments/release/deployment-branch-policies?per_page=100" \
+  --jq '.branch_policies | length == 1 and .[0].type == "tag" and .[0].name == "v*"')
+[ "$custom" = true ] && [ "$only_tags" = true ] || fail "The environment \"release\" of $REPO is not limited to v* tags."
+token=$(gh api "repos/$REPO/actions/secrets?per_page=100" --jq '[.secrets[].name | select(startswith("DOCKERHUB_"))][0] // empty')
+[ -z "$token" ] || fail "$token is a secret of the repository, where a workflow on any branch can read it."
+
 RELEASE_SIGNING_KEY=$(gh variable get RELEASE_SIGNING_KEY --repo "$REPO")
 export RELEASE_SIGNING_KEY
 login=$(gh api user --jq .login)
 registered=$(gh api "users/$login/ssh_signing_keys?per_page=100" --jq '.[].key')
 grep -qxF "$RELEASE_SIGNING_KEY" <<<"$registered" ||
   fail "The release key is not a signing key of $login on GitHub, so the tag would not be verified."
+
+pending=$(gh api "repos/$REPO/pulls?state=closed&base=main&head=${REPO%/*}:release-please--branches--main&per_page=100" --jq '
+  .[] | select(.merged_at != null and .user.login == "github-actions[bot]"
+    and .head.repo.full_name == env.REPO and any(.labels[]; .name == "autorelease: pending"))
+  | "\(.number) \(.merge_commit_sha)"')
+if [ -z "$pending" ]; then
+  echo "No merged release pull request waits for its tag."
+  exit
+fi
+[ "$(wc -l <<<"$pending")" -eq 1 ] || fail "Several merged release pull requests wait for a tag: $pending"
+read -r number commit <<<"$pending"
+GITHUB_REPOSITORY=$REPO "$here/release-pr.sh" "$commit" >/dev/null
 
 # A fresh clone, because a checkout may have other projects' tags under the same names.
 # Your own Git settings do not apply, because one of them could send the tag to another address.
