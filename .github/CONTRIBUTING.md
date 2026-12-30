@@ -23,7 +23,8 @@ Only the maintainer releases:
    "Approve workflows to run" there, because GitHub does not start checks for its own bot, and merge
    it with "Rebase and merge" when they pass.
 2. Run `scripts/sign-release` from an up-to-date `main`. It shows the version and the commit, signs the tag with your SSH key
-   and pushes it. A tag made in any other way is refused by CI.
+   and pushes it. A tag made in any other way is refused by CI, but never tag an old commit by hand: it
+   would start the workflow of that commit, which may not check the signature.
 3. The workflow "Release" builds, scans, attests and verifies everything and publishes it last. If it
    fails, repeat the failed jobs. A repeated run never builds a published version again. If the scan found a vulnerability or
    the files of the draft changed after the check, repeat all jobs, which builds everything again. For
@@ -34,7 +35,8 @@ Only the maintainer releases:
 `scripts/sign-release` refuses until the repository is set up for this: immutable releases are on, a
 rule lets only administrators create `v*` tags, another one forbids everybody to change or delete
 them, and the variable `RELEASE_SIGNING_KEY` holds the public key, which is also a signing key of the
-maintainer on GitHub.
+maintainer on GitHub. It also refuses when anything but `v*` tags can use the environment `release`, or
+when a `DOCKERHUB_` secret exists in the repository itself. Without a waiting release it only checks this.
 
 The environment `release`, which only `v*` tags can use, holds two access tokens for Docker Hub:
 
@@ -65,3 +67,7 @@ released is skipped: cancel its run if one is still active and wait until it has
 replace the label `autorelease: pending` of its merged pull request with `autorelease: tagged` and
 merge the fix. The label also stops a repeated run from publishing it. Release Please then proposes
 the next version. Delete the draft release if there is one.
+
+If the version never got a tag, Release Please does not find where it ended and would count old commits
+again. Then the fix also sets `"last-release-sha"` in `release-please-config.json` to the commit of the
+merged release pull request. Remove it after the next release, because it overrides the normal search.
