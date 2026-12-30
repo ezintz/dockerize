@@ -1,0 +1,58 @@
+# A database for trying the example. Its data survives a crash of PostgreSQL, but not a new pod, for
+# example after a change of the image. Then this makes the tables again:
+#   kubectl -n dockerize-example rollout restart deployment/api
+# Use a persistent volume for real data.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: database
+spec:
+  # Stops the old pod before an update starts the new one, because each has a database of its own.
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: database}
+  template:
+    metadata:
+      labels: {app: database}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: database, key: password}
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+            # PostgreSQL runs this once, when it creates the database.
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: init
+          secret:
+            secretName: database
+            items: [{key: init.sql, path: init.sql}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: database
+spec:
+  selector: {app: database}
+  ports:
+    - port: 5432
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: database
+stringData:
+  password: change-me
+  admin-url: postgres://postgres:change-me@database:5432/postgres?sslmode=disable
+  api-url: postgres://api:change-me-too@database:5432/postgres?sslmode=disable
+  init.sql: CREATE ROLE api LOGIN NOINHERIT PASSWORD 'change-me-too';

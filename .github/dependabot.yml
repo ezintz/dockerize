@@ -32,3 +32,21 @@ updates:
     groups:
       base-images:
         patterns: ['*']
+  - package-ecosystem: 'docker'
+    directories: ['/examples/wordpress', '/examples/load-balancer', '/examples/kubernetes']
+    schedule:
+      interval: 'monthly'
+    commit-message:
+      prefix: 'docs(examples):'
+    groups:
+      example-images:
+        patterns: ['*']
+  - package-ecosystem: 'docker-compose'
+    directories: ['/examples/wordpress', '/examples/load-balancer']
+    schedule:
+      interval: 'monthly'
+    commit-message:
+      prefix: 'docs(examples):'
+    groups:
+      example-services:
+        patterns: ['*']

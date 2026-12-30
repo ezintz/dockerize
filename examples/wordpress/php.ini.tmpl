@@ -1,0 +1,6 @@
+{{- $upload := .Env.UPLOAD_LIMIT_MB | default "64" | int -}}
+upload_max_filesize = {{ $upload }}M
+; A form holds more than the file, so its limit has to be higher.
+post_max_size = {{ add $upload 8 }}M
+memory_limit = {{ max 256 (mul $upload 2) }}M
+date.timezone = {{ .Env.TZ | default "UTC" }}

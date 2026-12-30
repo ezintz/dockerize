@@ -112,14 +112,14 @@ curl -sfL https://github.com/ezintz/dockerize/releases/latest/download/dockerize
 or a specific version:
 
 ```sh
-curl -sfL https://github.com/ezintz/dockerize/releases/download/v0.18.0/dockerize-linux-x86_64 | install /dev/stdin /usr/local/bin/dockerize
+curl -sfL https://github.com/ezintz/dockerize/releases/download/v0.19.1/dockerize-linux-x86_64 | install /dev/stdin /usr/local/bin/dockerize
 ```
 
 If `curl` is not available (e.g. busybox base image)
 then you can use `wget`:
 
 ```sh
-wget -O - https://github.com/ezintz/dockerize/releases/download/v0.18.0/dockerize-linux-x86_64 | install /dev/stdin /usr/local/bin/dockerize
+wget -O - https://github.com/ezintz/dockerize/releases/download/v0.19.1/dockerize-linux-x86_64 | install /dev/stdin /usr/local/bin/dockerize
 ```
 
 ### Verifying releases
@@ -207,7 +207,7 @@ there are two recommended approaches:
    and available for all supported platforms:
 
    ```dockerfile
-   FROM ezintz/dockerize:0.18.0
+   FROM ezintz/dockerize:0.19.1
    ...
    ENTRYPOINT dockerize ...
    ```
@@ -216,8 +216,8 @@ there are two recommended approaches:
    using multi-stage build:
 
    ```dockerfile
-   FROM ezintz/dockerize:0.18.0 AS dockerize
-   FROM node:18-slim
+   FROM ezintz/dockerize:0.19.1 AS dockerize
+   FROM node:24-slim
    ...
    COPY --from=dockerize /usr/local/bin/dockerize /usr/local/bin/
    ...
@@ -233,6 +233,8 @@ Images released after v0.19.1 contain the licenses in `/usr/share/licenses/docke
 Images are published to both Docker Hub (`ezintz/dockerize`) and
 [GHCR](https://ghcr.io) (`ghcr.io/ezintz/dockerize`), with the same digests.
 See [Verifying releases](#verifying-releases) for their provenance.
+
+Complete setups to start from, such as WordPress, an nginx load balancer and Kubernetes, are in [examples](examples/README.md).
 
 ### Chainguard hardened image
 

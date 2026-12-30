@@ -1,0 +1,31 @@
+{{- $apps := jsonQuery .Env.APPS "apps" -}}
+# The DNS server of Docker. With "resolve" below, nginx notices when a server gets a new address.
+resolver 127.0.0.11 valid=10s;
+{{ range $app := $apps }}
+upstream {{ $app.name }} {
+    # Shared by all nginx processes. Without it, each one counts connections and failures for itself.
+    zone {{ $app.name }} 64k;
+    least_conn;
+{{- range $server := $app.servers }}
+    server {{ $server }} resolve max_fails=3 fail_timeout=10s;
+{{- end }}
+}
+
+server {
+    listen 80;
+    server_name {{ $app.host }};
+
+    location / {
+        proxy_pass http://{{ $app.name }};
+        # Tries the next server when one accepts no connection for two seconds. The default is a minute.
+        proxy_connect_timeout 2s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+{{ end }}
+server {
+    listen 80 default_server;
+    return 404;
+}
