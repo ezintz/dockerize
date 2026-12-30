@@ -44,13 +44,21 @@ jobs:
           echo "pull-request=$number" >> "$GITHUB_OUTPUT"
 
       # A repeated run must not build a published version again, only finish what is missing.
+      # Images are pushed before the draft is published, so a version that was given up must stop here.
       - name: See whether the version is published
         id: release
+        env:
+          PULL_REQUEST: ${{ steps.check.outputs.pull-request }}
         run: |
           if out=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .draft 2>&1); then
             [ "$out" = false ] || { echo "::error::Unexpected answer: $out"; exit 1; }
             echo "published=true" >> "$GITHUB_OUTPUT"
           elif grep -q 'HTTP 404' <<<"$out"; then
+            labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST/labels" --jq '.[].name')
+            if grep -qx 'autorelease: tagged' <<<"$labels"; then
+              echo "::error::$GITHUB_REF_NAME was given up: pull request $PULL_REQUEST has the label \"autorelease: tagged\""
+              exit 1
+            fi
             echo "published=false" >> "$GITHUB_OUTPUT"
           else
             echo "::error::Cannot tell whether $GITHUB_REF_NAME is published: $out"
