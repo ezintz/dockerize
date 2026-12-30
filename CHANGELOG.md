@@ -12,6 +12,13 @@ All of these changes are part of ezintz/dockerize.
 The format of the older entries is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.2](https://github.com/ezintz/dockerize/compare/v0.19.2-rc.1...v0.19.2) (2026-12-30)
+
+
+### Miscellaneous Chores
+
+* release 0.19.2 ([4d75dd2](https://github.com/ezintz/dockerize/commit/4d75dd23df09b967a12c70dca564366263bd7443))
+
 ## [0.19.2-rc.1](https://github.com/ezintz/dockerize/compare/v0.19.1...v0.19.2-rc.1) (2026-12-29)
 
 
