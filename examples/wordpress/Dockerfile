@@ -1,6 +1,6 @@
 FROM ezintz/dockerize:0.19.1 AS dockerize
 
-FROM wordpress:7.1-php8.4-apache
+FROM wordpress:7.2-php8.4-apache
 COPY --from=dockerize /usr/local/bin/dockerize /usr/local/bin/
 COPY php.ini.tmpl /etc/dockerize/
 # Not in wp-content, where everybody could download the log file.
