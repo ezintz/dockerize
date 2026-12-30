@@ -160,8 +160,18 @@ ruleset() { # ruleset WHO_MAY_BYPASS RULES...
 jq -n --arg key "$RELEASE_SIGNING_KEY" '[{key: $key}]' | answer 'users/example/ssh_signing_keys?per_page=100'
 answer user <<<'{"id": 1, "login": "example", "name": "Example"}'
 
+environment() { answer repos/example/app/environments/release <<<"{\"deployment_branch_policy\": $1}"; }
+custom='{"protected_branches": false, "custom_branch_policies": true}'
+policies() { answer 'repos/example/app/environments/release/deployment-branch-policies?per_page=100' <<<"{\"branch_policies\": [$1]}"; }
+tags='{"name": "v*", "type": "tag"}'
+secrets() { answer 'repos/example/app/actions/secrets?per_page=100' <<<"{\"secrets\": [$1]}"; }
+environment "$custom" && policies "$tags" && secrets ''
+
+settings true "$admins" '[]' update deletion
 answer "$closed" <<<'[]'
 accepts 'nothing waits for a tag' "${sign[@]}"
+settings false "$admins" '[]' update deletion
+refuses 'wrong settings while nothing waits' 'Immutable releases are off' "${sign[@]}"
 pull "$bot" "$branch" 'autorelease: pending' | answer "$closed"
 pull "$bot" "$branch" 'autorelease: pending' | answer "repos/example/app/commits/$commit/pulls"
 files CHANGELOG.md .release-please-manifest.json main.go
@@ -179,6 +189,20 @@ refuses 'signing while the exceptions are unknown' 'forbids everyone the update'
 settings true '[]' '[]' update deletion
 refuses 'signing while nobody may create tags' 'only administrators create' yes_to "${sign[@]}"
 settings true "$admins" '[]' update deletion
+open='is not limited to v* tags'
+environment null
+refuses 'signing while every branch can use the environment' "$open" yes_to "${sign[@]}"
+environment '{"protected_branches": true, "custom_branch_policies": false}'
+refuses 'signing while protected branches can use the environment' "$open" yes_to "${sign[@]}"
+environment "$custom" && policies "$tags, {\"name\": \"main\", \"type\": \"branch\"}"
+refuses 'signing while a branch can use the environment too' "$open" yes_to "${sign[@]}"
+policies '{"name": "v*", "type": "branch"}'
+refuses 'signing while branches named v* can use the environment' "$open" yes_to "${sign[@]}"
+policies "$tags" && secrets '{"name": "DOCKERHUB_ACCESS_TOKEN"}'
+refuses 'signing while the repository has the token too' 'DOCKERHUB_ACCESS_TOKEN is a secret of the repository' yes_to "${sign[@]}"
+rm "$ANSWERS"/*actions_secrets*
+refuses 'signing while the secrets are unknown' 'Could not open' yes_to "${sign[@]}"
+secrets ''
 answer 'users/example/ssh_signing_keys?per_page=100' <<<'[]'
 refuses 'signing with a key GitHub does not know' 'not a signing key of example' yes_to "${sign[@]}"
 jq -n --arg key "$RELEASE_SIGNING_KEY" '[{key: $key}]' | answer 'users/example/ssh_signing_keys?per_page=100'
