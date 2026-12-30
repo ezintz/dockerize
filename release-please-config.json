@@ -7,7 +7,7 @@
   "skip-github-release": true,
   "versioning": "prerelease",
   "prerelease-type": "rc.1",
-  "prerelease": true,
+  "prerelease": false,
   "packages": {
     ".": {
       "release-type": "go"
