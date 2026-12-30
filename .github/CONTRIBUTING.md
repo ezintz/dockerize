@@ -8,9 +8,10 @@ first, so that you do not build something that does not fit the project.
 3. Run the checks with `mise trust && mise install` once and `mise run` after that.
 4. Open a pull request that says what changes and why, and how you tested it.
 
-The title of a pull request follows [Conventional Commits](https://www.conventionalcommits.org),
-for example `fix: close the file after an error`. CI checks this. Single commits may be named
-as you like.
+Every commit message and the title of the pull request follow
+[Conventional Commits](https://www.conventionalcommits.org), for example
+`fix: close the file after an error`. The commits reach `main` one by one, and Release Please makes the next
+version and the changelog from them. CI checks only the title.
 
 Your contribution is under the [license of the project](../LICENSE).
 
@@ -20,7 +21,7 @@ Only the maintainer releases:
 
 1. Release Please keeps a pull request with the next version and the changelog. Select
    "Approve workflows to run" there, because GitHub does not start checks for its own bot, and merge
-   it with "Squash and merge" when they pass.
+   it with "Rebase and merge" when they pass.
 2. Run `scripts/sign-release` from an up-to-date `main`. It shows the version and the commit, signs the tag with your SSH key
    and pushes it. A tag made in any other way is refused by CI.
 3. The workflow "Release" builds, scans, attests and verifies everything and publishes it last. If it
@@ -48,7 +49,16 @@ there.
 versions are candidates such as `v1.2.3-rc.1`. They become pre-releases and never move the `latest`
 tags. To finish a version, merge a pull request that sets it to `false`. If nothing was fixed since
 the last candidate, its commit message also needs the line `Release-As: 1.2.3`, because Release
-Please proposes nothing without a change.
+Please proposes nothing without a change. It ignores that line when ordinary text follows, so put it
+last or into a block of its own:
+
+```text
+BEGIN_NESTED_COMMIT
+chore: release 1.2.3
+
+Release-As: 1.2.3
+END_NESTED_COMMIT
+```
 
 **Giving up a version.** A pushed tag cannot be deleted or moved, so a version whose tag cannot be
 released is skipped: cancel its run if one is still active and wait until it has stopped. Then
