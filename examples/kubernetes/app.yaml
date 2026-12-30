@@ -1,0 +1,56 @@
+# The application: PostgREST offers the tables of a PostgreSQL database as an HTTP API.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      # Kubernetes runs these one after the other and starts the application only when all succeeded.
+      initContainers:
+        # If the database does not answer in time, this fails and Kubernetes starts it again.
+        - name: wait-for-database
+          image: ezintz/dockerize:0.19.1
+          args: [-wait, 'tcp://database:5432', -timeout, 60s]
+        # Both replicas run this. The tool takes a lock in the database, so each change is made once.
+        - name: migrate
+          image: migrate/migrate:v4.20.1
+          args: [-path, /migrations, -database, $(DATABASE_URL), up]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: database, key: admin-url}
+          volumeMounts:
+            - name: migrations
+              mountPath: /migrations
+      containers:
+        - name: api
+          image: postgrest/postgrest:v18.0
+          env:
+            # Not the user of the migrations, which may do everything in the database.
+            - name: PGRST_DB_URI
+              valueFrom:
+                secretKeyRef: {name: database, key: api-url}
+            - name: PGRST_DB_ANON_ROLE
+              value: visitor
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            httpGet: {path: /products, port: 3000}
+      volumes:
+        - name: migrations
+          configMap: {name: migrations}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector: {app: api}
+  ports:
+    - port: 3000

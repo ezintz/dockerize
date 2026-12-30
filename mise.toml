@@ -167,7 +167,7 @@ run = "git ls-files -z -co --exclude-standard '*.yml' '*.yaml' | xargs -0 -r yam
 
 [tasks.'lint:dockerfiles']
 description = 'Lint Dockerfiles'
-run = 'hadolint --ignore DL3025 Dockerfile Dockerfile.chainguard'
+run = 'hadolint --ignore DL3025 Dockerfile Dockerfile.chainguard examples/wordpress/Dockerfile examples/load-balancer/Dockerfile'
 
 [tasks.'lint:go']
 description = 'Lint Go files'

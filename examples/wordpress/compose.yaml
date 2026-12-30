@@ -1,0 +1,28 @@
+services:
+  wordpress:
+    build: .
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: change-me # only letters, digits and "-._~", because it goes into an address
+      WORDPRESS_DEBUG: 1 # for development, leave it out in production
+      WORDPRESS_CONFIG_EXTRA: define('WP_DEBUG_LOG', '/var/log/wordpress/debug.log'); define('WP_DEBUG_DISPLAY', false);
+      UPLOAD_LIMIT_MB: 128
+      TZ: Europe/Berlin
+    ports:
+      - 127.0.0.1:8080:80
+    volumes:
+      - wordpress:/var/www/html
+  db:
+    image: mariadb:12.3
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: change-me
+      MARIADB_RANDOM_ROOT_PASSWORD: 1
+    volumes:
+      - db:/var/lib/mysql
+volumes:
+  wordpress:
+  db:

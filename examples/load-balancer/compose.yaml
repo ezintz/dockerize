@@ -1,0 +1,21 @@
+services:
+  proxy:
+    build: .
+    environment:
+      APPS: |
+        {"apps": [
+          {"name": "shop", "host": "shop.localhost", "servers": ["shop-1:80", "shop-2:80"]},
+          {"name": "blog", "host": "blog.localhost", "servers": ["blog:80"]}
+        ]}
+    ports:
+      - 127.0.0.1:8080:80
+  # Stand-ins for your own applications. They answer with their name and the request.
+  shop-1:
+    image: traefik/whoami:v1.12.0
+    environment: {WHOAMI_NAME: shop-1}
+  shop-2:
+    image: traefik/whoami:v1.12.0
+    environment: {WHOAMI_NAME: shop-2}
+  blog:
+    image: traefik/whoami:v1.12.0
+    environment: {WHOAMI_NAME: blog}
